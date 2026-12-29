@@ -50,11 +50,8 @@ export function createOrbit() {
     tilt = axis(0, stickBrake)
   const view = { yaw: 0, pitch: initialPitch, distance: 5.1 }
   let yaw = 0,
-    pitch = initialPitch,
-    interval = 0,
-    previousDt = 0
+    pitch = initialPitch
   function recenter(angle = 0) {
-    previousDt = 0
     turn.reset(0)
     tilt.reset(0)
     view.yaw = yaw = horizontal.reset(angle)
@@ -68,7 +65,6 @@ export function createOrbit() {
     settings: CameraSettings,
   ) {
     if (!settings.smooth) {
-      previousDt = 0
       turn.reset(0)
       tilt.reset(0)
       yaw -= dx * 0.005 + look.x * dt * 3
@@ -77,24 +73,20 @@ export function createOrbit() {
       view.pitch = vertical.reset(pitch)
       return
     }
-    // Limit the turn on an isolated stall. Accept a sustained rate change
-    // on the next frame.
-    const step = previousDt > 0 && dt > previousDt * 1.5 ? previousDt : dt
-    if (dt > 0) previousDt = dt
     const radius = Math.hypot(look.x, look.y)
     // Hold a constant speed at the rim even if the stick wobbles slightly.
     const x = steadyAxis(look.x, radius),
       y = steadyAxis(look.y, radius)
     const scale = radius ? Math.min(1, radius / 0.92) / Math.hypot(x, y) : 0
-    const distance = MathUtils.degToRad(settings.stickSpeed) * step
-    const pan = -turn.follow(x * scale, step) * distance
-    const verticalSpeed = tilt.follow(y * scale, step)
+    // The shared frame clock already accounts for missed refreshes.
+    const distance = MathUtils.degToRad(settings.stickSpeed) * dt
+    const pan = -turn.follow(x * scale, dt) * distance
+    const verticalSpeed = tilt.follow(y * scale, dt)
     const rise = clamp(pitch + verticalSpeed * distance * (2 / 3), -0.08, 1.26) - pitch
     yaw += pan - dx * 0.005 * settings.sensitivity
     pitch = clamp(pitch + rise + dy * 0.005 * settings.sensitivity, -0.08, 1.26)
-    interval = Math.abs(interval - dt) > 0.0015 ? dt : damp(interval, dt, 10, dt)
-    view.yaw = horizontal.follow(yaw, interval, pan)
-    view.pitch = vertical.follow(pitch, interval, rise)
+    view.yaw = horizontal.follow(yaw, dt, pan)
+    view.pitch = vertical.follow(pitch, dt, rise)
   }
   return { view, move, recenter }
 }

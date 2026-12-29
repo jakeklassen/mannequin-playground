@@ -21,6 +21,16 @@ test('60 Hz pointer packets advance on every 120 Hz refresh and preserve total t
   assert.ok(Math.abs(orbit.view.yaw + 2.4) < 1e-7)
 })
 
+test('mouse drag settles equally over one frame or two uneven frames', () => {
+  const single = createOrbit(),
+    split = createOrbit()
+  single.move(0.017, neutral, 10, -5, smooth)
+  split.move(0.008, neutral, 10, -5, smooth)
+  split.move(0.009, neutral, 0, 0, smooth)
+  assert.ok(Math.abs(single.view.yaw - split.view.yaw) < 1e-12)
+  assert.ok(Math.abs(single.view.pitch - split.view.pitch) < 1e-12)
+})
+
 test('a held stick follows an equivalent smooth mouse drag frame by frame', () => {
   const settings = { ...smooth, sensitivity: 0.75 }
   for (const hz of [60, 90, 120, 144, 240]) {
@@ -99,7 +109,7 @@ test('full stick holds its speed across refresh rates and ignores mouse sensitiv
   assert.ok(((stopped - orbit.view.yaw) * 180) / Math.PI < 1)
 })
 
-test('a single late frame cannot produce a catch-up turn, but sustained 60 Hz still turns at speed', () => {
+test('a held stick uses all elapsed time through missed refreshes and rate changes', () => {
   const orbit = createOrbit()
   function pan(dt: number) {
     const last = orbit.view.yaw
@@ -107,10 +117,9 @@ test('a single late frame cannot produce a catch-up turn, but sustained 60 Hz st
     return ((last - orbit.view.yaw) * 180) / Math.PI
   }
   for (let i = 0; i < 120; i++) pan(1 / 120)
-  for (const dt of [0.076, 1 / 120, 1 / 60, 1 / 120, 1 / 60]) {
-    assert.ok(Math.abs(pan(dt) - defaultStickSpeed / 120) < 0.001)
+  for (const dt of [1 / 60, 1 / 120, 0.076, 1 / 120, 1 / 60, 1 / 60]) {
+    assert.ok(Math.abs(pan(dt) - defaultStickSpeed * dt) < 1e-9)
   }
-  assert.ok(Math.abs(pan(1 / 60) - defaultStickSpeed / 60) < 0.001)
 })
 
 test('a noisy horizontal hold stays level and even under uneven 120 Hz timestamps', () => {
