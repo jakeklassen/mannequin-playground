@@ -713,22 +713,30 @@ h1 {
 .perf-rate {
   margin-top: 7px;
 }
-.perf .match-pan {
-  width: 100%;
-  justify-content: center;
+.mouse-match {
   margin-top: 10px;
+}
+.mouse-match small {
+  display: block;
+  margin-top: 5px;
+  color: #c5d5e2;
+  font-size: 11px;
+}
+.match-pan {
+  width: 100%;
+  height: 30px;
+  justify-content: space-between;
+  border-radius: 7px;
+  padding: 0 9px;
+  font-size: 12px;
   background: #236357;
 }
-.perf .match-pan:disabled {
-  background: transparent;
-  border: 1px solid #ffffff25;
-  font-weight: 400;
-  color: #c5d5e2;
+.match-pan:disabled {
+  background: #ffffff13;
+  color: #d9e4ee;
   cursor: default;
-  opacity: 1;
 }
-.perf-density button,
-.perf-pan .match-pan {
+.perf-density button {
   height: 28px;
   font-size: 12px;
   border-radius: 7px;

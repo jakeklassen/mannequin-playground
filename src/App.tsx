@@ -5,7 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { createChaseCamera, defaultStickSpeed } from './camera.ts'
 import { createPanProbe } from './panProbe.ts'
 import { createPresentation, sceneOptions, stepTime } from './presentation.ts'
-import { FrameProbe, PerformancePanel } from './PerformancePanel.tsx'
+import { FrameProbe, MatchMouse, PerformancePanel } from './PerformancePanel.tsx'
 import { createFrameStats } from './frameStats.ts'
 import { createGearPose } from './gear.ts'
 import { createSurfacePose } from './surfacePose.ts'
@@ -341,6 +341,14 @@ export function App() {
       }
     }
   }
+  const match = {
+    probe: sim.probe,
+    stickSpeed: sim.camera.smooth ? sim.camera.stickSpeed : undefined,
+    matchSpeed(speed: number) {
+      sim.camera.stickSpeed = speed
+      refresh()
+    },
+  }
   const pad = sim.pad.labels
   const item = sim.item
   const keys = pad
@@ -375,12 +383,8 @@ export function App() {
       </Canvas>
       <PerformancePanel
         stats={sim.stats}
-        probe={sim.probe}
-        stickSpeed={sim.camera.smooth ? sim.camera.stickSpeed : undefined}
-        matchSpeed={(speed) => {
-          sim.camera.stickSpeed = speed
-          refresh()
-        }}
+        {...match}
+        tuning={open}
         lowDpr={lowDpr}
         setLowDpr={setLowDpr}
         stride={!!clip}
@@ -537,6 +541,7 @@ export function App() {
               }}
             />
           </label>
+          <MatchMouse {...match} />
           <strong className="movement-title">Movement</strong>
           <div className="choices" aria-label="Locomotion" role="group">
             {styles.map((name) => (

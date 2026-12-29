@@ -24,8 +24,23 @@ export function createPanProbe() {
     }
     return time < 500 - 1e-6 ? 0 : Math.round(Math.abs(angle) * 2)
   }
+  // Publish one stable result on release so both panels update together.
+  const listeners = new Set<() => void>()
+  let sample = 0
+  function publish(value: number) {
+    if (value === sample) return
+    sample = value
+    listeners.forEach((listener) => listener())
+  }
   const probe = {
     enabled: false,
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    sampledSpeed: () => sample,
     get testing() {
       return remaining > 0
     },
@@ -38,6 +53,7 @@ export function createPanProbe() {
     reset() {
       remaining = count = cursor = 0
       mouseSpeed = dragFrames = 0
+      publish(0)
     },
     input(look: typeof fullRight, interrupt: boolean) {
       if (interrupt || look.x || look.y) remaining = 0
@@ -60,7 +76,10 @@ export function createPanProbe() {
         if (!dragFrames) mouseSpeed = 0
         dragFrames = Math.min(dragFrames + 1, count)
         mouseSpeed = Math.max(mouseSpeed, panSpeed(dragFrames))
-      } else dragFrames = 0
+      } else if (dragFrames) {
+        dragFrames = 0
+        publish(mouseSpeed)
+      }
     },
     read() {
       if (!count) return

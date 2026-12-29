@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import type { PanProbe } from './panProbe.ts'
 import { addEffect, addAfterEffect, useThree } from '@react-three/fiber'
 import { createGpuTimer, type FrameStats } from './frameStats.ts'
@@ -52,10 +52,44 @@ function savePan(probe: PanProbe) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-type PanelProps = {
+type MatchProps = {
   probe: PanProbe
   stickSpeed: number | undefined
   matchSpeed: (speed: number) => void
+}
+
+export function MatchMouse({ probe, stickSpeed, matchSpeed }: MatchProps) {
+  const mouse = useSyncExternalStore(probe.subscribe, probe.sampledSpeed)
+  const direct = stickSpeed === undefined
+  const matched = mouse === stickSpeed
+  const hint = direct
+    ? 'Press F to use Smooth mode.'
+    : !mouse
+      ? 'Drag across the scene for a second.'
+      : mouse < 15
+        ? 'Drag a little faster to reach 15°/s.'
+        : mouse > 180
+          ? 'Drag more slowly to stay below 180°/s.'
+          : matched
+            ? 'Full stick matches your mouse speed.'
+            : 'Apply this speed at full stick.'
+  return (
+    <div className="mouse-match">
+      <button
+        className="match-pan"
+        disabled={direct || mouse < 15 || mouse > 180 || matched}
+        onClick={() => matchSpeed(mouse)}
+      >
+        Match mouse
+        {mouse > 0 && !direct && <span>{mouse}°/s</span>}
+      </button>
+      <small>{hint}</small>
+    </div>
+  )
+}
+
+type PanelProps = MatchProps & {
+  tuning: boolean
   stats: FrameStats
   lowDpr: boolean
   setLowDpr: (low: boolean) => void
@@ -66,6 +100,7 @@ export function PerformancePanel({
   probe,
   stickSpeed,
   matchSpeed,
+  tuning,
   lowDpr,
   setLowDpr,
   stride,
@@ -94,16 +129,18 @@ export function PerformancePanel({
   useEffect(() => {
     stats.expanded = expanded
   }, [stats, expanded])
+  const sampling = (expanded || tuning) && !stride
   useEffect(() => {
-    probe.enabled = expanded && !stride
+    if (!expanded) probe.stop()
+  }, [expanded, probe])
+  useEffect(() => {
+    probe.enabled = sampling
     return () => {
       probe.enabled = false
       probe.reset()
     }
-  }, [expanded, stride, probe])
+  }, [sampling, probe])
   const pan = expanded && !stride ? probe.read() : undefined
-  const mouse = pan?.mouseSpeed ?? 0
-  const canMatch = mouse >= 15 && mouse <= 180
   const ms = (v?: number) => (v === undefined ? '—' : v.toFixed(1) + ' ms')
   return (
     <section className={'perf' + (stride ? ' perf-stride' : '')} aria-label="Performance">
@@ -218,22 +255,7 @@ export function PerformancePanel({
               <div className="perf-caption perf-rate">
                 Pan {pan?.speed ?? 0}°/s <span>Full stick {stickSpeed ?? 172}°/s</span>
               </div>
-              {stickSpeed !== undefined && (
-                <button
-                  className="match-pan"
-                  title="Drag horizontally for a second to sample the fastest sustained half second. Apply that speed at full stick."
-                  disabled={!canMatch || mouse === stickSpeed}
-                  onClick={() => matchSpeed(mouse)}
-                >
-                  {mouse < 15
-                    ? 'Drag horizontally to sample speed'
-                    : mouse > 180
-                      ? 'Drag slower to match · ' + mouse + '°/s'
-                      : (mouse === stickSpeed ? 'Mouse matched · ' : 'Match mouse · ') +
-                        mouse +
-                        '°/s'}
-                </button>
-              )}
+              <MatchMouse probe={probe} stickSpeed={stickSpeed} matchSpeed={matchSpeed} />
               <div className="perf-density">
                 <button
                   aria-pressed={probe.testing}

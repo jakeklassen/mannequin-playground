@@ -36,6 +36,24 @@ test('the local trace keeps the latest four seconds in time order and clears on 
   assert.equal(probe.read(), undefined)
 })
 
+test('both match buttons get the same speed on release and clear on reset', () => {
+  const probe = createPanProbe()
+  probe.enabled = true
+  const panel: number[] = [],
+    tuning: number[] = []
+  const unsubscribe = probe.subscribe(() => panel.push(probe.sampledSpeed()))
+  probe.subscribe(() => tuning.push(probe.sampledSpeed()))
+  for (let i = 0; i < 120; i++) probe.record(1 / 120, 0, 0, Math.PI / 360, 0, true)
+  assert.equal(probe.sampledSpeed(), 0)
+  probe.record(1 / 120, 0, 0, 0, 0)
+  assert.deepEqual(panel, [60])
+  assert.deepEqual(tuning, [60])
+  unsubscribe()
+  probe.reset()
+  assert.deepEqual(panel, [60])
+  assert.deepEqual(tuning, [60, 0])
+})
+
 test('match the sustained mouse rate despite uneven input, settling and subsequent stick motion', () => {
   for (const hz of [60, 120, 144]) {
     const probe = createPanProbe()
