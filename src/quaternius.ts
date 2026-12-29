@@ -111,7 +111,8 @@ export function createQuaternius(scene: Object3D, library: AnimationClip[]) {
     }
   }
   let active = false
-  let phase = 0,
+  let cycle = 0,
+    cycleRate = 0,
     velocity = 0,
     starting = 1,
     stopping = 1,
@@ -142,7 +143,7 @@ export function createQuaternius(scene: Object3D, library: AnimationClip[]) {
     const fast = smoothstep(velocity, rates.run * 0.96, rates.sprint)
     return { run, fast }
   }
-  // Advance the same phase for all gait samples. A crossfade between two
+  // Advance the same cycle for all gait samples. A crossfade between two
   // independent playback clocks would put opposite feet on the ground.
   function tick(
     b: Body,
@@ -154,7 +155,7 @@ export function createQuaternius(scene: Object3D, library: AnimationClip[]) {
     if (lastBody !== b) {
       plant.reset()
       lastBody = b
-      phase = 0
+      cycle = 0
       velocity = v
       wasGrounded = b.grounded
       starting = stopping = landing = recovery = 1
@@ -171,7 +172,7 @@ export function createQuaternius(scene: Object3D, library: AnimationClip[]) {
       impact = b.landing
     }
     if (b.grounded && v > 0.1 && velocity < 0.08) {
-      phase = 0
+      cycle = 0
       settle = 0
       starting = 0
       stopping = 1
@@ -203,16 +204,18 @@ export function createQuaternius(scene: Object3D, library: AnimationClip[]) {
     const { run, fast } = weights(b)
     const distance = lerp(lerp(walk.stride, jog.stride, run), sprint.stride, fast)
     const amount = smoothstep(velocity, 0, 0.45)
-    phase = (phase + (dt * v) / Math.max(distance * amount, 0.56)) % 1
+    cycleRate = v / Math.max(distance * amount, 0.56)
+    cycle = (cycle + dt * cycleRate) % 1
     const exitPhase = plant.tick(
       b,
       item.action === 'idle' && input?.planted !== false ? input : undefined,
-      phase,
+      cycle,
       velocity,
       dt,
     )
     if (exitPhase !== undefined) {
-      phase = exitPhase
+      cycle = exitPhase
+      cycleRate = 0
       stopping = starting = 1
     }
   }
@@ -222,7 +225,11 @@ export function createQuaternius(scene: Object3D, library: AnimationClip[]) {
     take.action.time = clamp(t, 0, take.duration)
     take.action.weight = weight
   }
-  function pose(b: Body, item: Equipment, time: number): StickPose | null {
+  function pose(b: Body, item: Equipment, time: number, lag = 0): StickPose | null {
+    // Sample the final fractional tick in the same time domain as the camera.
+    // Rewind by the actual cycle increment so a loop wrap stays continuous.
+    const sampleCycle = cycle - cycleRate * lag
+    const phase = sampleCycle < 0 ? sampleCycle + 1 : sampleCycle
     if (!active) {
       for (const c of clips) c.action.play()
       active = true
@@ -294,26 +301,29 @@ export function createQuaternius(scene: Object3D, library: AnimationClip[]) {
       sample(tuck, 0.045 + b.flight * 2.4, w * airRun * (1 - open) * rising)
       sample(hang, b.flight % hang.duration, w * airRun * (1 - open) * (1 - rising))
       base -= w
-    } else if (landing < 0.39) {
+    } else if (landing - lag < 0.39) {
+      const landTime = Math.max(0, landing - lag)
       const moving = smoothstep(velocity, 0.3, 4)
       // At contact continue from the final airborne pose. Fading to the
       // movement layer in one tick can move a hand tens of centimetres.
       const w =
-        base * (1 - smoothstep(landing, 0, lerp(0.39, 0.19, moving) * lerp(0.56, 1, impact)))
-      sample(land, landing * 2.2, w * (1 - airRun))
-      sample(unfold, 0.095 + landing * 2.2, w * airRun)
+        base * (1 - smoothstep(landTime, 0, lerp(0.39, 0.19, moving) * lerp(0.56, 1, impact)))
+      sample(land, landTime * 2.2, w * (1 - airRun))
+      sample(unfold, 0.095 + landTime * 2.2, w * airRun)
       base -= w
     }
     const { run, fast } = weights(b)
     const lean = clamp(b.bank * 2.4 + b.steer, -1, 1)
     const move = smoothstep(velocity, 0, 0.45) * (1 - smoothstep(settle, 0, 1))
+    const entryTime = Math.max(0, starting - lag),
+      exitTime = Math.max(0, stopping - lag)
     const push =
-      base * run * (1 - smoothstep(starting, 0.06, 0.22)) * smoothstep(starting, 0, 0.065)
-    sample(enter, starting * 3.5, push)
+      base * run * (1 - smoothstep(entryTime, 0.06, 0.22)) * smoothstep(entryTime, 0, 0.065)
+    sample(enter, entryTime * 3.5, push)
     base -= push
     const brake =
-      skid * base * smoothstep(stopping, 0, 0.08) * (1 - smoothstep(stopping, 0.1, 0.42)) * 0.65
-    sample(exit, stopping * 3.5, brake)
+      skid * base * smoothstep(exitTime, 0, 0.08) * (1 - smoothstep(exitTime, 0.1, 0.42)) * 0.65
+    sample(exit, exitTime * 3.5, brake)
     base -= brake
     const still = armed ? guard : idle
     sample(still, time % still.duration, base * (1 - move))

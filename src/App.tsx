@@ -3,6 +3,9 @@ import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber'
 import { Group, Raycaster, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { hillFloor } from './hills.ts'
+import { createPresentation, sceneOptions, stepTime } from './presentation.ts'
+import { FrameProbe, PerformancePanel } from './PerformancePanel.tsx'
+import { createFrameStats } from './frameStats.ts'
 import { createGearPose } from './gear.ts'
 import { createSurfacePose } from './surfacePose.ts'
 import { equipment, toggleGear, nearby, actionPose, placeStick, tickPlayer } from './actions.ts'
@@ -20,16 +23,18 @@ import { playback, strideInput, restyle } from './playback.ts'
 function model() {
   const readPad = gamepadReader()
   const params = new URLSearchParams(location.search)
+  const { hills, quaternius } = sceneOptions(params)
   const query = params.get('style')?.toLowerCase()
   const preset =
     presetNames.find((name) => name.toLowerCase() === params.get('preset')?.toLowerCase()) ??
     'Balanced'
   const style = styles.find((s) => s.toLowerCase() === query) ?? 'Trail'
   return {
-    hills: params.get('course') === 'hills',
-    b: spawn(style, params.get('course') === 'hills'),
+    stats: createFrameStats(),
+    hills,
+    b: spawn(style, hills),
     previousRun: params.get('run') === 'previous',
-    quaternius: params.get('animation')?.toLowerCase() === 'quaternius',
+    quaternius,
     planted: params.get('turn') !== 'original',
     item: equipment(params.get('gear') === 'sword'),
     hint: '',
@@ -63,11 +68,13 @@ function PadInput({
   return null
 }
 function Player({ sim, refresh }: { sim: Simulation; refresh: () => void }) {
-  const { scene } = useLoader(GLTFLoader, './mannequin.glb')
+  const [{ scene }, { animations }] = useLoader(GLTFLoader, [
+    './mannequin.glb',
+    './quaternius-gameplay.glb',
+  ])
   const animate = useMemo(() => createRig(scene, (x, z) => surface(sim.b)(x, z)), [scene, sim])
   const gear = useMemo(() => createGearPose(scene), [scene])
   const hillside = useMemo(() => createSurfacePose(scene), [scene])
-  const { animations } = useLoader(GLTFLoader, './quaternius-gameplay.glb')
   const library = useMemo(() => createQuaternius(scene, animations), [scene, animations])
   useLayoutEffect(
     () => () => {
@@ -80,8 +87,7 @@ function Player({ sim, refresh }: { sim: Simulation; refresh: () => void }) {
   const player = useRef<Group>(null!)
   const wrist = useMemo(() => scene.getObjectByName('QuickRigCharacter_RightHand')!, [scene])
   const item = sim.item
-  function pose(time: number) {
-    const b = sim.b
+  function pose(b: Simulation['b'], time: number, lag = 0) {
     player.current.position.set(b.x, b.y, b.z)
     player.current.rotation.y = b.yaw
     gear.restore()
@@ -91,7 +97,7 @@ function Player({ sim, refresh }: { sim: Simulation; refresh: () => void }) {
       library.release()
       animate(b, time, action, sim.previousRun)
     }
-    const held = sim.quaternius ? library.pose(b, item, time) : action
+    const held = sim.quaternius ? library.pose(b, item, time, lag) : action
     hillside.apply(b)
     placeStick(item, b, gear.apply(item, b, held), wrist)
   }
@@ -104,6 +110,7 @@ function Player({ sim, refresh }: { sim: Simulation; refresh: () => void }) {
   }, [world, sim.hills])
   const cam = useMemo(
     () => ({
+      display: createPresentation(sim.b),
       target: new Vector3(),
       dir: new Vector3(),
       ray: new Raycaster(),
@@ -123,12 +130,14 @@ function Player({ sim, refresh }: { sim: Simulation; refresh: () => void }) {
   useFrame(({ camera, clock }, delta) => {
     const c = input.current
     if (!c) return
-    const dt = Math.min(0.08, delta)
+    const dt = Math.min(0.08, sim.stats.delta ?? delta)
     if (cam.reset !== sim.reset) {
       sim.b = spawn(sim.b.style, sim.hills)
       Object.assign(item, equipment(item.sword))
       sim.hint = ''
-      cam.height = 0
+      cam.display.capture(sim.b)
+      cam.acc = 0
+      cam.height = sim.b.y
       cam.reset = sim.reset
       c.view.yaw = 0
       c.view.pitch = 0.27
@@ -150,16 +159,19 @@ function Player({ sim, refresh }: { sim: Simulation; refresh: () => void }) {
       planted: sim.quaternius && sim.planted,
     }
     cam.acc += dt
-    while (cam.acc >= 1 / 120) {
-      tickPlayer(b, item, wish.x, wish.z, sim.tune, 1 / 120, sprint)
-      library.tick(b, item, 1 / 120, wish)
-      cam.acc -= 1 / 120
-      // Evaluate the weapon on simulation ticks even at low display rates.
-      if (item.action === 'attack' && cam.acc >= 1 / 120) pose(clock.elapsedTime - cam.acc)
+    while (cam.acc >= stepTime) {
+      if (cam.acc < 2 * stepTime) cam.display.capture(b)
+      tickPlayer(b, item, wish.x, wish.z, sim.tune, stepTime, sprint)
+      library.tick(b, item, stepTime, wish)
+      cam.acc -= stepTime
+      // Keep all contact tests on the authoritative simulation timeline.
+      if (item.action === 'attack' && cam.acc >= stepTime) pose(b, clock.elapsedTime - cam.acc)
     }
-    pose(clock.elapsedTime)
-    cam.height += (b.y - cam.height) * (1 - Math.exp(-dt * 9))
-    cam.target.set(b.x, Math.max(b.y + 0.45, cam.height + 1.15), b.z)
+    const display = cam.display.sample(b, cam.acc / stepTime)
+    if (item.action === 'attack') pose(b, clock.elapsedTime)
+    else pose(display, clock.elapsedTime, stepTime - cam.acc)
+    cam.height += (display.y - cam.height) * (1 - Math.exp(-dt * 9))
+    cam.target.set(display.x, Math.max(display.y + 0.45, cam.height + 1.15), display.z)
     cam.dir.set(sin * Math.cos(pitch), Math.sin(pitch), cos * Math.cos(pitch))
     cam.ray.set(cam.target, cam.dir)
     cam.ray.far = distance + 0.22
@@ -243,6 +255,9 @@ const ranges = {
 const presetNames = Object.keys(presets) as (keyof typeof presets)[]
 export function App() {
   const [sim] = useState(model)
+  const [lowDpr, setLowDpr] = useState(
+    () => new URLSearchParams(location.search).get('dpr') === '1',
+  )
   const [, draw] = useState(0)
   const refresh = () => draw((n) => n + 1)
   const [open, setOpen] = useState(false)
@@ -346,7 +361,12 @@ export function App() {
     : ['WASD Move', 'Drag Orbit', 'C Walk', 'Shift Sprint', 'Space Jump']
   return (
     <>
-      <Canvas shadows="percentage" camera={{ fov: 45, near: 0.04, far: 150 }} dpr={[1, 1.75]}>
+      <Canvas
+        shadows="percentage"
+        camera={{ fov: 45, near: 0.04, far: 150 }}
+        dpr={lowDpr ? 1 : [1, 1.75]}
+      >
+        <FrameProbe stats={sim.stats} />
         <PadInput sim={sim} refresh={refresh} press={press} />
         <Suspense fallback={null}>
           {clip ? (
@@ -359,6 +379,7 @@ export function App() {
           )}
         </Suspense>
       </Canvas>
+      <PerformancePanel stats={sim.stats} lowDpr={lowDpr} setLowDpr={setLowDpr} stride={!!clip} />
       <header>
         <h1>
           <i />

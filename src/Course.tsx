@@ -1,6 +1,6 @@
-import { useMemo } from 'react'
+import { use, useMemo } from 'react'
 import { CanvasTexture, SRGBColorSpace, Shape, ExtrudeGeometry, PlaneGeometry } from 'three'
-import { divisions, span, heights, hillFloor } from './hills.ts'
+import { divisions, span, heights } from './hills.ts'
 import { blocks } from './motion.ts'
 
 function paint(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
@@ -56,28 +56,27 @@ function ground() {
 
 // The map uses the same world-space grid as the platform course. Contours
 // every half metre make the changing grade legible from the chase camera.
-function hillMap() {
-  const size = 2048,
+let terrainTexture: Promise<CanvasTexture> | undefined
+
+function loadTerrainTexture() {
+  // Cache the in-flight work too. Suspense retries while the GLBs load.
+  return new Promise<ImageData>((resolve, reject) => {
+    const worker = new Worker(new URL('./hillMap.worker.ts', import.meta.url), { type: 'module' })
+    worker.onmessage = ({ data }: MessageEvent<ImageData>) => {
+      worker.terminate()
+      resolve(data)
+    }
+    worker.onerror = (event) => {
+      worker.terminate()
+      reject(new Error(event.message || 'Hill texture generation failed'))
+    }
+  }).then(hillMap)
+}
+
+function hillMap(pixels: ImageData) {
+  const size = pixels.width,
     scale = size / span
   return paint(size, size, (c) => {
-    const pixels = c.createImageData(size, size)
-    for (let row = 0; row < size; row++) {
-      const z = (row + 0.5) / scale - span / 2
-      for (let col = 0; col < size; col++) {
-        const x = (col + 0.5) / scale - span / 2
-        const h = hillFloor(x, z)
-        const high = Math.min(1, h / 3.6)
-        const contour =
-          h > 0.22 ? Math.max(0, Math.min(1, 1.65 - 58 * Math.abs(h * 2 - Math.round(h * 2)))) : 0
-        const grid = (col + 26) % 50 === 0 || (row + 26) % 50 === 0
-        const light = 42 * contour - (grid ? 10 : 0)
-        const k = 4 * (row * size + col)
-        pixels.data[k] = 111 + 79 * high + light
-        pixels.data[k + 1] = 157 + 43 * high + light
-        pixels.data[k + 2] = 150 - 23 * high + light
-        pixels.data[k + 3] = 255
-      }
-    }
     c.putImageData(pixels, 0, 0)
     c.translate(size / 2, size / 2)
     c.scale(scale, scale)
@@ -108,6 +107,7 @@ function hillMap() {
   })
 }
 function Hills() {
+  const map = use((terrainTexture ??= loadTerrainTexture()))
   const geo = useMemo(() => {
     const mesh = new PlaneGeometry(span, span, divisions, divisions).rotateX(-Math.PI / 2)
     const p = mesh.getAttribute('position')
@@ -115,7 +115,6 @@ function Hills() {
     mesh.computeVertexNormals()
     return mesh
   }, [])
-  const map = useMemo(hillMap, [])
   return (
     <mesh geometry={geo} receiveShadow>
       <meshStandardMaterial map={map} roughness={0.95} />

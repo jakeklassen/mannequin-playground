@@ -575,3 +575,134 @@ h1 {
   flex-wrap: wrap;
   justify-content: center;
 }
+
+.perf {
+  position: absolute;
+  top: 76px;
+  right: 24px;
+  border-radius: 11px;
+  overflow: hidden;
+  background: rgba(17, 29, 43, 0.94);
+  box-shadow: 0 4px 14px #12243218;
+  font:
+    12px Arial,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: #c5d5e2;
+}
+.perf-toggle {
+  width: 100%;
+  justify-content: space-between;
+  box-shadow: none;
+  height: 36px;
+  border: 0;
+  font-size: 12px;
+  border-radius: 0;
+  padding: 0 11px;
+  gap: 10px;
+  background: transparent;
+}
+.perf-toggle svg {
+  color: #75e4c6;
+  width: 16px;
+}
+.perf-toggle b {
+  min-width: 49px;
+  text-align: left;
+}
+.perf-toggle span {
+  font-weight: 400;
+  color: #c5d5e2;
+  min-width: 45px;
+}
+.perf-toggle kbd {
+  margin: 0;
+  padding: 2px 5px;
+}
+.perf-detail {
+  width: 264px;
+  padding: 13px;
+}
+.perf-caption,
+.perf-legend,
+.perf-density,
+.perf dl div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.perf-caption {
+  font-weight: 600;
+  color: white;
+}
+.perf-caption span,
+.perf-legend {
+  font-size: 11px;
+  font-weight: 400;
+  color: #b4c8d8;
+}
+.perf-legend span {
+  color: #ffad7e;
+}
+.perf-chart {
+  display: block;
+  width: 100%;
+  height: 54px;
+  margin: 6px 0;
+  background: #0d1824;
+  border-radius: 5px;
+}
+.perf dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 20px;
+  margin: 14px 0 11px;
+}
+.perf dd {
+  margin: 0;
+  color: white;
+  font-weight: 600;
+}
+.perf-density {
+  border-top: 1px solid #ffffff29;
+  padding-top: 9px;
+}
+.perf-density button {
+  height: 28px;
+  font-size: 12px;
+  border-radius: 7px;
+  padding: 0 9px;
+  background: #ffffff13;
+}
+.perf-density button[aria-pressed='true'] {
+  background: #236357;
+}
+.perf:has(~ aside) {
+  right: 330px;
+}
+@media (max-width: 960px) {
+  .perf {
+    right: 12px;
+  }
+  .perf:has(~ aside) {
+    right: 316px;
+  }
+}
+@media (max-width: 700px) {
+  .perf {
+    top: 120px;
+  }
+  .perf:has(~ aside) {
+    display: none;
+  }
+}
+@media (max-width: 1280px) {
+  .perf-stride {
+    top: 12px;
+    right: 12px;
+    transform: translateY(62px);
+  }
+  .perf-stride:has(~ .transfer) {
+    top: 116px;
+  }
+}

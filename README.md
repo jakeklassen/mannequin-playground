@@ -1,8 +1,16 @@
 # Mannequin Playground
 
-[Play on Hills with sword and shield](https://jakeklassen.github.io/mannequin-playground/?animation=quaternius&preset=quick&course=hills&gear=sword) · [Try the training course](https://jakeklassen.github.io/mannequin-playground/?animation=quaternius&preset=quick) · [Inspect a stride](https://jakeklassen.github.io/mannequin-playground/?stride)
+[Play on Hills with sword and shield](https://jakeklassen.github.io/mannequin-playground/?animation=quaternius&preset=quick&course=hills&gear=sword) · [Try the training course](https://jakeklassen.github.io/mannequin-playground/?course=platforms&preset=quick) · [Inspect a stride](https://jakeklassen.github.io/mannequin-playground/?stride)
 
 A React Three Fiber playground for testing how a humanoid character moves. Use a controller or keyboard and mouse. Try running across a slope, reversing direction and releasing a sprint. To report feedback, [open an issue](https://github.com/jakeklassen/mannequin-playground/issues/new) with your browser, input device and the movement you tried.
+
+## Performance
+
+[Open the frame timings](https://jakeklassen.github.io/mannequin-playground/?perf) or press **P**. The FPS readout and frame times cover the last four seconds. P95 is the frame interval that 95% of frames met or beat. Compare it with the worst frame to spot occasional hitches. The graph shows the slowest frame in each time bucket.
+
+CPU measures the average time spent updating and submitting the R3F scene. GPU shows the most recent asynchronous WebGL timer sample when supported. A dash means no reading is available. The two measurements can overlap. Neither includes the full browser and display pipeline.
+
+On a high-density screen, try **1× DPR** or [open the same scene at 1×](https://jakeklassen.github.io/mannequin-playground/?perf&dpr=1). Compare the same run after the readings settle. A marked improvement points toward rendering cost. Include the browser, resolution and a screenshot of this panel with feedback.
 
 ## Development
 
@@ -45,6 +53,8 @@ The playground uses the browser's standard Gamepad layout. If the status says **
 
 ## Compare the two animation systems
 
+The playground opens on Hills with Quaternius, Trail physics and the Balanced preset. [Procedural on Platforms](https://jakeklassen.github.io/mannequin-playground/?animation=procedural&course=platforms) opens the earlier defaults.
+
 Open [Quaternius with Quick controls](https://jakeklassen.github.io/mannequin-playground/?animation=quaternius&preset=quick). Press **V**, click the animation name, or tap the left bumper (LB / L1 / Nintendo L) to switch between **Quaternius** and **Procedural** while playing. The top button shows the active animation. The lower button controls movement settings. Neither the camera nor the controller resets when you change animation.
 
 In Quaternius with Trail physics, build up to a run and flick the left stick back through center, or reverse with **A / D**. Watch for **Plant** on the speed meter. Click the left stick (**L3**), press **T**, or click **Planted turn** to compare with the original turn in place. Use [the original turn](https://jakeklassen.github.io/mannequin-playground/?animation=quaternius&preset=quick&turn=original) to start with the comparison off. Letting go, steering away or jumping interrupts the plant. Both versions use the same controller and collision response.
@@ -82,7 +92,7 @@ Run `node scripts/turn-study.ts` to compare the presets, or pass one or more loc
 ## First playtest
 
 1. Run sideways, reverse, and stop inside the launch circle. Compare Balanced, Agile, and Heavy under Tuning.
-2. Reset with R. Run down the center lane and jump near the last arrow. Repeat while sprinting and try to stop on the first block.
+2. Switch to Platforms with H and reset with R. Run down the center lane and jump near the last arrow. Repeat while sprinting and try to stop on the first block.
 3. In Trail, tap jump for a low hop or hold for full height. Walk off a platform without jumping, then try pressing jump just past the edge. The controller accepts a late press for 100 ms.
 4. Reset, pick up the stick under the orange marker and approach the orange training post ahead on the right. Face it from the white ring and tap attack three times. The sweep, backhand and overhead strike each register once if the stick reaches the pad. Try a single press, a quick triple tap and a swing outside the ring. The hit count is cumulative until reset.
 5. Orbit to a side view to check foot contact, posture, and landing compression. Adjust one slider at a time. Settings last until reload.
@@ -103,6 +113,7 @@ Run `node scripts/turn-study.ts` to compare the presets, or pass one or more loc
 | Zoom                   | Wheel                      | D-pad up/down                                |
 | Change movement style  | Click the style name       | Left face button (X / □ / Nintendo Y)        |
 | Change movement preset | Tuning                     | D-pad left/right                             |
+| Toggle frame timings   | P                          | Click the FPS readout                        |
 | Reset to start         | R                          | View / Share / −                             |
 | Enter or leave Stride  | Click Stride or Playground | Menu / Options / +                           |
 
@@ -129,7 +140,7 @@ tools and how to preview a Kimodo SOMA clip. The full [animation report](docs/an
 
 ## Implementation
 
-The simulation runs at 120 Hz. Movement is camera-relative and code-driven.
+The simulation runs at 120 Hz. The chase camera and running pose interpolate between ticks to keep motion smooth across display rates. Movement is camera-relative and code-driven.
 Blocks use simple height collisions. Jump to ascend each ledge.
 
 The project GLB uses a new 23-joint skeleton with a ground root and model-space
