@@ -3,7 +3,10 @@
 const capacity = 1440
 export function createFrameStats() {
   const intervals = new Float32Array(capacity),
-    work = new Float32Array(capacity)
+    work = new Float32Array(capacity),
+    rendered = new Uint8Array(capacity),
+    camera = new Uint8Array(capacity),
+    simulation = new Uint8Array(capacity)
   let cursor = 0,
     count = 0,
     last: number | undefined
@@ -11,6 +14,8 @@ export function createFrameStats() {
     delta: undefined as number | undefined,
     expanded: false,
     gpu: undefined as number | undefined,
+    cameraUpdated: false,
+    ticks: 0,
     calls: 0,
     triangles: 0,
     width: 0,
@@ -21,25 +26,36 @@ export function createFrameStats() {
       count = cursor = 0
     },
     begin(timestamp: number) {
+      stats.ticks = 0
+      stats.cameraUpdated = false
       stats.delta = last === undefined ? undefined : Math.max(0, timestamp - last) * 0.001
       last = timestamp
     },
-    finish(cpuMs: number) {
+    finish(cpuMs: number, submitted: boolean) {
       if (!stats.delta) return
       intervals[cursor] = stats.delta * 1000
       work[cursor] = cpuMs
+      rendered[cursor] = Number(submitted)
+      camera[cursor] = Number(stats.cameraUpdated)
+      simulation[cursor] = stats.ticks
       cursor = (cursor + 1) % capacity
       count = Math.min(count + 1, capacity)
     },
     read() {
       let total = 0,
         cpu = 0,
+        renders = 0,
+        cameraUpdates = 0,
+        ticks = 0,
         n = 0
       const frames: number[] = []
       while (n < count && total < 4000) {
         const i = (cursor - 1 - n + capacity) % capacity
         total += intervals[i]
         cpu += work[i]
+        renders += rendered[i]
+        cameraUpdates += camera[i]
+        ticks += simulation[i]
         frames.push(intervals[i])
         n++
       }
@@ -54,7 +70,9 @@ export function createFrameStats() {
       }
       frames.sort((a, b) => a - b)
       return {
-        fps: Math.round((1000 * n) / total),
+        fps: Math.round((1000 * renders) / total),
+        cameraHz: Math.round((1000 * cameraUpdates) / total),
+        simulationHz: Math.round((1000 * ticks) / total),
         mean: total / n,
         cpu: cpu / n,
         p95: frames[Math.ceil(n * 0.95) - 1],

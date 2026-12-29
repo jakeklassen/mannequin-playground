@@ -45,7 +45,7 @@ test('timings retain isolated stalls, age them out and ignore a background pause
   stats.begin(now)
   for (let i = 0; i < 100; i++) {
     stats.begin((now += i === 4 ? 40 : 10))
-    stats.finish(2)
+    stats.finish(2, true)
   }
   const reading = stats.read()!
   assert.equal(reading.fps, 97)
@@ -55,11 +55,40 @@ test('timings retain isolated stalls, age them out and ignore a background pause
   assert.equal(Math.max(...reading.bars), 40)
   for (let i = 0; i < 410; i++) {
     stats.begin((now += 10))
-    stats.finish(1)
+    stats.finish(1, true)
   }
   assert.equal(stats.read()!.peak, 10)
   stats.reset()
   stats.begin(now + 10000)
-  stats.finish(2)
+  stats.finish(2, true)
   assert.equal(stats.read(), null)
+})
+
+test('render submissions, camera updates and physics ticks are counted independently', () => {
+  const stats = createFrameStats()
+  for (const hz of [60, 120, 144]) {
+    stats.reset()
+    stats.begin(0)
+    for (let i = 1; i <= hz; i++) {
+      stats.begin((i * 1000) / hz)
+      stats.ticks = Math.floor((i * 120) / hz) - Math.floor(((i - 1) * 120) / hz)
+      stats.cameraUpdated = true
+      stats.finish(1, true)
+    }
+    const data = stats.read()!
+    assert.equal(data.fps, hz)
+    assert.equal(data.cameraHz, hz)
+    assert.equal(data.simulationHz, 120)
+  }
+  stats.reset()
+  stats.begin(0)
+  for (let i = 1; i <= 120; i++) {
+    stats.begin((i * 1000) / 120)
+    if (i % 3 === 0) stats.cameraUpdated = true
+    stats.finish(1, i % 2 === 0)
+  }
+  const data = stats.read()!
+  assert.equal(data.fps, 60)
+  assert.equal(data.cameraHz, 40)
+  assert.equal(data.simulationHz, 0)
 })

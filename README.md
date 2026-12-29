@@ -10,11 +10,13 @@ A React Three Fiber playground for testing how a humanoid character moves. Use a
 
 Smooth filters mouse movement and stick turn rate separately. **Tuning → Mouse speed** starts at 75% and **Stick speed** starts at 100°/s at full tilt. A small amount of vertical stick movement is ignored while panning horizontally. Direct uses the original immediate response at 172°/s. Both cameras lift above ridges to keep the player visible.
 
-For a controlled comparison, [open the performance panel](https://jakeklassen.github.io/mannequin-playground/?perf), release the stick and choose **Test pan · 4 s**. This feeds a perfect full-right input through the current camera. Compare that with holding your stick fully right in the same mode. Moving the stick or dragging cancels the test. The panel shows raw right-stick X/Y and horizontal rotation per frame. **Save CSV** downloads the last four seconds of camera time steps, stick readings, orbit changes and a test flag. The trace stays on your machine.
+For a controlled comparison, [open the performance panel](https://jakeklassen.github.io/mannequin-playground/?perf), release the stick and choose **Test pan · 4 s**. This feeds a perfect full-right input through the current camera. Compare that with holding your stick fully right in the same mode. Moving the stick or dragging cancels the test. The panel shows raw right-stick X/Y, horizontal rotation per frame, and the turn rate over the last half second.
+
+In Smooth mode, drag horizontally for about a second at a comfortable speed. **Match mouse** sets the full-stick and test pan speed to the fastest sustained half second of your last drag (15–180°/s). This leaves the mouse sensitivity untouched. **Save CSV** downloads the last four seconds of camera time steps, stick readings, orbit changes and a test flag. The trace stays on your machine.
 
 ## Performance
 
-[Open the frame timings](https://jakeklassen.github.io/mannequin-playground/?perf) or press **P**. The FPS readout and frame times cover the last four seconds. P95 is the frame interval that 95% of frames met or beat. Compare it with the worst frame to spot occasional hitches. The graph shows the slowest frame in each time bucket.
+[Open the frame timings](https://jakeklassen.github.io/mannequin-playground/?perf) or press **P**. The panel counts Three.js render submissions, camera updates and physics ticks separately over the last four seconds. Render FPS counts browser frames where Three.js rendered the scene. It cannot tell how many frames the display presented. Physics targets 120 Hz. The chase camera follows the interpolated body on every rendered gameplay frame. The graph lines at 8.3 and 16.7 ms are timing guides. P95 is the frame interval that 95% of frames met or beat. Compare it with the worst frame to spot occasional hitches. The graph shows the slowest frame in each time bucket.
 
 CPU measures the average time spent updating and submitting the R3F scene. GPU shows the most recent asynchronous WebGL timer sample when supported. A dash means no reading is available. The two measurements can overlap. Neither includes the full browser and display pipeline.
 

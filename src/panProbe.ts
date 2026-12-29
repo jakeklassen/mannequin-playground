@@ -7,7 +7,23 @@ export function createPanProbe() {
   const frames = new Float64Array(capacity * 6)
   let cursor = 0,
     count = 0,
-    remaining = 0
+    remaining = 0,
+    dragFrames = 0,
+    mouseSpeed = 0
+
+  // Integrate over exactly half a second, including the fraction of the
+  // oldest frame inside the window. This also works with variable refresh.
+  function panSpeed(available: number) {
+    let time = 0,
+      angle = 0
+    for (let n = 1; n <= available && time < 500; n++) {
+      const i = ((cursor + capacity - n) % capacity) * 6
+      const ms = Math.min(frames[i], 500 - time)
+      angle += (frames[i + 3] * ms) / frames[i]
+      time += ms
+    }
+    return time < 500 - 1e-6 ? 0 : Math.round(Math.abs(angle) * 2)
+  }
   const probe = {
     enabled: false,
     get testing() {
@@ -21,12 +37,13 @@ export function createPanProbe() {
     },
     reset() {
       remaining = count = cursor = 0
+      mouseSpeed = dragFrames = 0
     },
     input(look: typeof fullRight, interrupt: boolean) {
       if (interrupt || look.x || look.y) remaining = 0
       return remaining > 0 ? fullRight : look
     },
-    record(dt: number, rawX: number, rawY: number, yaw: number, pitch: number) {
+    record(dt: number, rawX: number, rawY: number, yaw: number, pitch: number, mouse = false) {
       if (!probe.enabled || dt <= 0) return
       const i = cursor * 6
       frames[i] = dt * 1000
@@ -39,11 +56,22 @@ export function createPanProbe() {
       remaining = remaining - dt > 1e-9 ? remaining - dt : 0
       cursor = (cursor + 1) % capacity
       count = Math.min(count + 1, capacity)
+      if (mouse) {
+        if (!dragFrames) mouseSpeed = 0
+        dragFrames = Math.min(dragFrames + 1, count)
+        mouseSpeed = Math.max(mouseSpeed, panSpeed(dragFrames))
+      } else dragFrames = 0
     },
     read() {
       if (!count) return
       const i = ((cursor + capacity - 1) % capacity) * 6
-      return { x: frames[i + 1], y: frames[i + 2], step: frames[i + 3] }
+      return {
+        x: frames[i + 1],
+        y: frames[i + 2],
+        step: frames[i + 3],
+        speed: panSpeed(count),
+        mouseSpeed,
+      }
     },
     csv() {
       const rows: string[] = []

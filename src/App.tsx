@@ -170,6 +170,7 @@ function Player({ sim, refresh }: { sim: Simulation; refresh: () => void }) {
       if (cam.acc < 2 * stepTime) cam.display.capture(b)
       tickPlayer(b, item, wish.x, wish.z, sim.tune, stepTime, sprint)
       library.tick(b, item, stepTime, wish)
+      sim.stats.ticks++
       cam.acc -= stepTime
       // Keep all contact tests on the authoritative simulation timeline.
       if (item.action === 'attack' && cam.acc >= stepTime) pose(b, clock.elapsedTime - cam.acc)
@@ -178,6 +179,7 @@ function Player({ sim, refresh }: { sim: Simulation; refresh: () => void }) {
     if (item.action === 'attack') pose(b, clock.elapsedTime)
     else pose(display, clock.elapsedTime, stepTime - cam.acc)
     cam.chase.follow(camera, display, c.view, dt, sim.camera.smooth, obstacles.current)
+    sim.stats.cameraUpdated = true
     cam.tick += dt
     if (cam.tick > 0.07) {
       cam.tick = 0
@@ -374,6 +376,11 @@ export function App() {
       <PerformancePanel
         stats={sim.stats}
         probe={sim.probe}
+        stickSpeed={sim.camera.smooth ? sim.camera.stickSpeed : undefined}
+        matchSpeed={(speed) => {
+          sim.camera.stickSpeed = speed
+          refresh()
+        }}
         lowDpr={lowDpr}
         setLowDpr={setLowDpr}
         stride={!!clip}
@@ -520,9 +527,9 @@ export function App() {
             <input
               type="range"
               disabled={!sim.camera.smooth}
-              min={45}
+              min={15}
               max={180}
-              step={5}
+              step={1}
               value={sim.camera.stickSpeed}
               onChange={(e) => {
                 sim.camera.stickSpeed = e.target.valueAsNumber

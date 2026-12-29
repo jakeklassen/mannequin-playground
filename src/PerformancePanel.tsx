@@ -7,7 +7,8 @@ export function FrameProbe({ stats }: { stats: FrameStats }) {
   const renderer = useThree((s) => s.gl)
   useLayoutEffect(() => {
     const gpu = createGpuTimer(renderer.getContext() as WebGL2RenderingContext, stats)
-    let start = 0
+    let start = 0,
+      frame = 0
     function reset() {
       stats.reset()
       gpu?.discard()
@@ -17,6 +18,7 @@ export function FrameProbe({ stats }: { stats: FrameStats }) {
       // Use the animation frame timestamp for motion. Callback start time can
       // vary even between two regularly spaced display refreshes.
       stats.begin(time)
+      frame = renderer.info.render.frame
       gpu?.start(time)
       start = performance.now()
     })
@@ -28,7 +30,8 @@ export function FrameProbe({ stats }: { stats: FrameStats }) {
       stats.dpr = renderer.getPixelRatio()
       stats.width = renderer.domElement.width
       stats.height = renderer.domElement.height
-      stats.finish(cpu)
+      // A browser callback and a Three.js submission are distinct events.
+      stats.finish(cpu, renderer.info.render.frame !== frame)
     })
     return () => {
       before()
@@ -51,12 +54,22 @@ function savePan(probe: PanProbe) {
 
 type PanelProps = {
   probe: PanProbe
+  stickSpeed: number | undefined
+  matchSpeed: (speed: number) => void
   stats: FrameStats
   lowDpr: boolean
   setLowDpr: (low: boolean) => void
   stride: boolean
 }
-export function PerformancePanel({ stats, probe, lowDpr, setLowDpr, stride }: PanelProps) {
+export function PerformancePanel({
+  stats,
+  probe,
+  stickSpeed,
+  matchSpeed,
+  lowDpr,
+  setLowDpr,
+  stride,
+}: PanelProps) {
   const [expanded, setExpanded] = useState(() => new URLSearchParams(location.search).has('perf'))
   const [data, update] = useState(stats.read)
   useEffect(() => {
@@ -89,6 +102,8 @@ export function PerformancePanel({ stats, probe, lowDpr, setLowDpr, stride }: Pa
     }
   }, [expanded, stride, probe])
   const pan = expanded && !stride ? probe.read() : undefined
+  const mouse = pan?.mouseSpeed ?? 0
+  const canMatch = mouse >= 15 && mouse <= 180
   const ms = (v?: number) => (v === undefined ? '—' : v.toFixed(1) + ' ms')
   return (
     <section className={'perf' + (stride ? ' perf-stride' : '')} aria-label="Performance">
@@ -96,13 +111,16 @@ export function PerformancePanel({ stats, probe, lowDpr, setLowDpr, stride }: Pa
         className="perf-toggle"
         aria-expanded={expanded}
         aria-label="Frame timings"
-        title="Frame timings (P)"
+        title="Frames submitted by Three.js per second and mean browser frame interval (P)"
         onClick={() => setExpanded(!expanded)}
       >
         <svg viewBox="0 0 20 16" aria-hidden="true">
           <path d="M1 9h4l3-7 4 12 3-7 2 2h2" />
         </svg>
-        <b>{data?.fps ?? '—'} FPS</b>
+        <b>
+          {expanded ? 'Render ' : ''}
+          {data?.fps ?? '—'} FPS
+        </b>
         <span>{ms(data?.mean)}</span>
         <kbd>P</kbd>
       </button>
@@ -132,9 +150,22 @@ export function PerformancePanel({ stats, probe, lowDpr, setLowDpr, stride }: Pa
             />
           </svg>
           <div className="perf-legend">
-            <span>60 Hz · 16.7 ms</span>120 Hz · 8.3 ms
+            Graph guides <span>16.7 ms</span>
+            <span>8.3 ms</span>
           </div>
           <dl>
+            {!stride && (
+              <>
+                <div title="Chase camera updates per second">
+                  <dt>Camera</dt>
+                  <dd>{data?.cameraHz ?? '—'} Hz</dd>
+                </div>
+                <div title="Fixed simulation ticks per second">
+                  <dt>Physics</dt>
+                  <dd>{data?.simulationHz ?? '—'} Hz</dd>
+                </div>
+              </>
+            )}
             <div>
               <dt>P95</dt>
               <dd>{ms(data?.p95)}</dd>
@@ -184,6 +215,25 @@ export function PerformancePanel({ stats, probe, lowDpr, setLowDpr, stride }: Pa
                 RS {pan ? pan.x.toFixed(2) + ', ' + pan.y.toFixed(2) : '—'}
                 <span>{pan ? pan.step.toFixed(3) + '°/frame' : '—'}</span>
               </div>
+              <div className="perf-caption perf-rate">
+                Pan {pan?.speed ?? 0}°/s <span>Full stick {stickSpeed ?? 172}°/s</span>
+              </div>
+              {stickSpeed !== undefined && (
+                <button
+                  className="match-pan"
+                  title="Drag horizontally for a second to sample the fastest sustained half second. Apply that speed at full stick."
+                  disabled={!canMatch || mouse === stickSpeed}
+                  onClick={() => matchSpeed(mouse)}
+                >
+                  {mouse < 15
+                    ? 'Drag horizontally to sample speed'
+                    : mouse > 180
+                      ? 'Drag slower to match · ' + mouse + '°/s'
+                      : (mouse === stickSpeed ? 'Mouse matched · ' : 'Match mouse · ') +
+                        mouse +
+                        '°/s'}
+                </button>
+              )}
               <div className="perf-density">
                 <button
                   aria-pressed={probe.testing}

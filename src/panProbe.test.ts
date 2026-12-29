@@ -35,3 +35,21 @@ test('the local trace keeps the latest four seconds in time order and clears on 
   probe.reset()
   assert.equal(probe.read(), undefined)
 })
+
+test('match the sustained mouse rate despite uneven input, settling and subsequent stick motion', () => {
+  for (const hz of [60, 120, 144]) {
+    const probe = createPanProbe()
+    probe.enabled = true
+    for (let i = 0; i < hz; i++) {
+      const yaw = i < hz / 2 && i % 2 === 0 ? (((-2 * 72) / hz) * Math.PI) / 180 : 0
+      probe.record(1 / hz, 0, 0, yaw, 0, true)
+    }
+    assert.equal(probe.read()!.mouseSpeed, 72)
+    assert.equal(probe.read()!.speed, 0)
+    for (let i = 0; i < hz; i++) probe.record(1 / hz, 1, 0, ((100 / hz) * Math.PI) / 180, 0)
+    assert.equal(probe.read()!.speed, 100)
+    assert.equal(probe.read()!.mouseSpeed, 72)
+    for (let i = 0; i < hz; i++) probe.record(1 / hz, 0, 0, ((46 / hz) * Math.PI) / 180, 0, true)
+    assert.equal(probe.read()!.mouseSpeed, 46)
+  }
+})

@@ -86,7 +86,14 @@ export function controls(canvas: HTMLCanvasElement, reset: () => void, probe: Pa
         pitch = view.pitch
       const look = probe.input(pad.look, dragging || !!(dx || dy || pad.pressed))
       pan(dt, look, dx, dy, settings)
-      probe.record(dt, pad.rawX, pad.rawY, yaw - view.yaw, view.pitch - pitch)
+      probe.record(
+        dt,
+        pad.rawX,
+        pad.rawY,
+        yaw - view.yaw,
+        view.pitch - pitch,
+        dragging && !look.x && !look.y,
+      )
       dx = dy = 0
       view.distance = Math.min(10, Math.max(2.6, view.distance + pad.zoom * dt * 5))
       const key = (s: string) => Number(keys.has(s))
