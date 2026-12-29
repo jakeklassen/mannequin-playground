@@ -16,10 +16,12 @@ function axis(initial: number) {
       value = angle
       return angle
     },
-    follow(target: number, dt: number) {
+    follow(target: number, dt: number, travel: number) {
       const rate = 59
       const decay = Math.exp(-rate * dt)
-      const offset = value - target
+      // The stick already supplies a filtered rate. Move both ends of the
+      // spring by its travel so only pointer deltas go through this filter.
+      const offset = value + travel - target
       const c = velocity + rate * offset
       value = target + (offset + dt * c) * decay
       velocity = (velocity - rate * c * dt) * decay
@@ -28,16 +30,52 @@ function axis(initial: number) {
   }
 }
 
-export type CameraSettings = { smooth: boolean; sensitivity: number }
+// At the edge of a real stick, tiny off-axis readings can pitch the
+// camera throughout a horizontal pan. Ease back into diagonals gradually.
+function steadyAxis(component: number, radius: number) {
+  return radius ? component * MathUtils.smoothstep(Math.abs(component) / radius, 0.09, 0.27) : 0
+}
+
+function turnAxis() {
+  let speed = 0
+  return {
+    reset() {
+      speed = 0
+    },
+    travel(target: number, dt: number) {
+      // Filter the turn rate more at a steady hold. Brake quickly on release
+      // or reversal, and integrate the exponential over this exact interval.
+      const change = target - speed
+      const rate =
+        target === 0
+          ? 105
+          : target * speed < 0
+            ? 80
+            : 13 + 19 * MathUtils.smoothstep(Math.abs(change), 0.045, 0.3)
+      const gain = -Math.expm1(-rate * dt)
+      speed += change * gain
+      if (target === 0 && Math.abs(speed) < 0.00001) speed = 0
+      return target * dt - (change * gain) / rate
+    },
+  }
+}
+
+export const defaultStickSpeed = 100
+export type CameraSettings = { smooth: boolean; sensitivity: number; stickSpeed: number }
 
 export function createOrbit() {
   const horizontal = axis(0),
     vertical = axis(initialPitch)
+  const turn = turnAxis(),
+    tilt = turnAxis()
   const view = { yaw: 0, pitch: initialPitch, distance: 5.1 }
   let yaw = 0,
     pitch = initialPitch,
-    interval = 0
+    interval = 0,
+    period = 0
   function recenter(angle = 0) {
+    turn.reset()
+    tilt.reset()
     view.yaw = yaw = horizontal.reset(angle)
     view.pitch = pitch = vertical.reset(initialPitch)
   }
@@ -48,16 +86,33 @@ export function createOrbit() {
     dy: number,
     settings: CameraSettings,
   ) {
-    const { smooth, sensitivity } = settings
-    const gain = smooth ? sensitivity : 1
-    yaw -= (dx * 0.005 + look.x * dt * 3) * gain
-    pitch = clamp(pitch + (dy * 0.005 + look.y * dt * 2) * gain, -0.08, 1.26)
-    // Small variations in frame timestamps show up as uneven angular steps.
-    // Filter only the response interval. Integrate stick travel with the real dt
-    // above, and immediately follow large changes in refresh rate.
+    if (!settings.smooth) {
+      turn.reset()
+      tilt.reset()
+      yaw -= dx * 0.005 + look.x * dt * 3
+      pitch = clamp(pitch + dy * 0.005 + look.y * dt * 2, -0.08, 1.26)
+      view.yaw = horizontal.reset(yaw)
+      view.pitch = vertical.reset(pitch)
+      return
+    }
+    // A held stick requests a rate. Average small fluctuations in frame
+    // timestamps, but follow missed frames and refresh changes immediately.
+    if (dt > 0) period = Math.abs(dt - period) > period * 0.4 ? dt : period + (dt - period) * 0.08
+    const step = dt > 0 ? period : 0
+    const radius = Math.hypot(look.x, look.y)
+    // Preserve magnitude after straightening the direction. Near the rim
+    // every horizontal hold should request the same turn rate as the test.
+    const x = steadyAxis(look.x, radius),
+      y = steadyAxis(look.y, radius)
+    const scale = radius ? Math.min(1, radius / 0.92) / Math.hypot(x, y) : 0
+    const speed = MathUtils.degToRad(settings.stickSpeed)
+    const pan = -turn.travel(x * scale, step) * speed
+    const rise = clamp(pitch + tilt.travel(y * scale, step) * speed * (2 / 3), -0.08, 1.26) - pitch
+    yaw += pan - dx * 0.005 * settings.sensitivity
+    pitch = clamp(pitch + rise + dy * 0.005 * settings.sensitivity, -0.08, 1.26)
     interval = Math.abs(interval - dt) > 0.0015 ? dt : damp(interval, dt, 10, dt)
-    view.yaw = smooth ? horizontal.follow(yaw, interval) : horizontal.reset(yaw)
-    view.pitch = smooth ? vertical.follow(pitch, interval) : vertical.reset(pitch)
+    view.yaw = horizontal.follow(yaw, interval, pan)
+    view.pitch = vertical.follow(pitch, interval, rise)
   }
   return { view, move, recenter }
 }

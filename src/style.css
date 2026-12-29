@@ -686,7 +686,14 @@ h1 {
   color: white;
   font-weight: 600;
 }
-.perf-density {
+.perf-pan {
+  margin-top: 10px;
+}
+.perf-pan .perf-density {
+  border: none;
+}
+.perf-density,
+.perf-pan {
   border-top: 1px solid #ffffff29;
   padding-top: 9px;
 }

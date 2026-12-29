@@ -8,7 +8,9 @@ A React Three Fiber playground for testing how a humanoid character moves. Use a
 
 [Try Smooth](https://jakeklassen.github.io/mannequin-playground/) or [start in Direct](https://jakeklassen.github.io/mannequin-playground/?camera=direct). Press **F**, click the camera button, or hold the left trigger and click the right stick to switch during play. Compare a stationary pan, then circle the mannequin during a run.
 
-Smooth spreads mouse input across display frames, eases into and out of stick turns, and follows the player with a short delay. **Tuning → Look speed** starts at 75%. Set it to 100% to compare damping at the original turn speed. Direct uses the original speed and immediate response. Both cameras lift above ridges to keep the player visible.
+Smooth filters mouse movement and stick turn rate separately. **Tuning → Mouse speed** starts at 75% and **Stick speed** starts at 100°/s at full tilt. A small amount of vertical stick movement is ignored while panning horizontally. Direct uses the original immediate response at 172°/s. Both cameras lift above ridges to keep the player visible.
+
+For a controlled comparison, [open the performance panel](https://jakeklassen.github.io/mannequin-playground/?perf), release the stick and choose **Test pan · 4 s**. This feeds a perfect full-right input through the current camera. Compare that with holding your stick fully right in the same mode. Moving the stick or dragging cancels the test. The panel shows raw right-stick X/Y and horizontal rotation per frame. **Save CSV** downloads the last four seconds of camera time steps, stick readings, orbit changes and a test flag. The trace stays on your machine.
 
 ## Performance
 

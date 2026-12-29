@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
+import type { PanProbe } from './panProbe.ts'
 import { addEffect, addAfterEffect, useThree } from '@react-three/fiber'
 import { createGpuTimer, type FrameStats } from './frameStats.ts'
 
@@ -39,13 +40,23 @@ export function FrameProbe({ stats }: { stats: FrameStats }) {
   return null
 }
 
+function savePan(probe: PanProbe) {
+  const link = document.createElement('a')
+  const url = URL.createObjectURL(new Blob([probe.csv()], { type: 'text/csv' }))
+  link.download = 'camera-pan.csv'
+  link.href = url
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 type PanelProps = {
+  probe: PanProbe
   stats: FrameStats
   lowDpr: boolean
   setLowDpr: (low: boolean) => void
   stride: boolean
 }
-export function PerformancePanel({ stats, lowDpr, setLowDpr, stride }: PanelProps) {
+export function PerformancePanel({ stats, probe, lowDpr, setLowDpr, stride }: PanelProps) {
   const [expanded, setExpanded] = useState(() => new URLSearchParams(location.search).has('perf'))
   const [data, update] = useState(stats.read)
   useEffect(() => {
@@ -70,6 +81,14 @@ export function PerformancePanel({ stats, lowDpr, setLowDpr, stride }: PanelProp
   useEffect(() => {
     stats.expanded = expanded
   }, [stats, expanded])
+  useEffect(() => {
+    probe.enabled = expanded && !stride
+    return () => {
+      probe.enabled = false
+      probe.reset()
+    }
+  }, [expanded, stride, probe])
+  const pan = expanded && !stride ? probe.read() : undefined
   const ms = (v?: number) => (v === undefined ? '—' : v.toFixed(1) + ' ms')
   return (
     <section className={'perf' + (stride ? ' perf-stride' : '')} aria-label="Performance">
@@ -156,6 +175,32 @@ export function PerformancePanel({ stats, lowDpr, setLowDpr, stride }: PanelProp
               1× DPR
             </button>
           </div>
+          {!stride && (
+            <div className="perf-pan">
+              <div
+                className="perf-caption"
+                title="Raw right stick X and Y · Horizontal orbit angle per frame"
+              >
+                RS {pan ? pan.x.toFixed(2) + ', ' + pan.y.toFixed(2) : '—'}
+                <span>{pan ? pan.step.toFixed(3) + '°/frame' : '—'}</span>
+              </div>
+              <div className="perf-density">
+                <button
+                  aria-pressed={probe.testing}
+                  title="Simulate a full right stick for four seconds. Move the stick or drag to cancel."
+                  onClick={probe.toggle}
+                >
+                  {probe.testing ? 'Stop pan' : 'Test pan · 4 s'}
+                </button>
+                <button
+                  title="Save the last four seconds of stick and camera motion locally"
+                  onClick={() => savePan(probe)}
+                >
+                  Save CSV
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </section>

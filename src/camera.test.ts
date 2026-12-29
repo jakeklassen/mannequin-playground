@@ -1,11 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { createChaseCamera, createOrbit } from './camera.ts'
+import { stick } from './gamepad.ts'
+import { createChaseCamera, createOrbit, defaultStickSpeed, initialPitch } from './camera.ts'
 import { hillFloor } from './hills.ts'
 import { spawn, step, tuningFor } from './motion.ts'
 
-const smooth = { smooth: true, sensitivity: 1 },
+const smooth = { smooth: true, sensitivity: 1, stickSpeed: defaultStickSpeed },
   neutral = { x: 0, y: 0 }
 test('60 Hz pointer packets advance on every 120 Hz refresh and preserve total travel', () => {
   const orbit = createOrbit()
@@ -25,8 +26,11 @@ test('a steady stick pan stays even with millisecond timestamps and crosses the 
   let last = 0
   for (let i = 1; i <= 360; i++) {
     const dt = (Math.round((i * 1000) / 120) - Math.round(((i - 1) * 1000) / 120)) / 1000
-    orbit.move(dt, { x: 0.65, y: 0 }, 0, 0, smooth)
-    if (i > 60) assert.ok(Math.abs(last - orbit.view.yaw - 1.95 / 120) < 0.0003)
+    orbit.move(dt, { x: 1, y: 0 }, 0, 0, smooth)
+    if (i > 60)
+      assert.ok(
+        Math.abs(last - orbit.view.yaw - (defaultStickSpeed * Math.PI) / 180 / 120) < 0.0003,
+      )
     last = orbit.view.yaw
   }
   assert.ok(orbit.view.yaw < -Math.PI)
@@ -36,11 +40,60 @@ test('a steady stick pan stays even with millisecond timestamps and crosses the 
 })
 test('Direct preserves immediate input and the original full stick speed', () => {
   const orbit = createOrbit()
-  const direct = { smooth: false, sensitivity: 0.75 }
+  const direct = { ...smooth, smooth: false, sensitivity: 0.75 }
   orbit.move(1 / 60, { x: 1, y: 0 }, 10, 0, direct)
   assert.equal(orbit.view.yaw, -0.1)
   orbit.move(1 / 60, neutral, 0, 0, smooth)
   assert.equal(orbit.view.yaw, -0.1)
+})
+
+test('full stick holds its speed across refresh rates and ignores mouse sensitivity', () => {
+  const orbit = createOrbit()
+  const settings = { ...smooth, sensitivity: 0.35, stickSpeed: 90 }
+  for (const hz of [120, 60, 144]) {
+    const start = orbit.view.yaw
+    for (let i = 0; i < hz; i++) orbit.move(1 / hz, { x: 1, y: 0 }, 0, 0, settings)
+    const degrees = ((start - orbit.view.yaw) * 180) / Math.PI
+    assert.ok(degrees > 85 && degrees <= 90.001)
+  }
+  const stopped = orbit.view.yaw
+  for (let i = 0; i < 60; i++) orbit.move(1 / 120, neutral, 0, 0, settings)
+  assert.ok(((stopped - orbit.view.yaw) * 180) / Math.PI < 1)
+})
+
+test('a noisy horizontal hold stays level and even under uneven 120 Hz timestamps', () => {
+  const orbit = createOrbit()
+  const expected = (defaultStickSpeed * Math.PI) / 180 / 120
+  const reference = createOrbit()
+  for (let i = 0; i < 240; i++) {
+    const last = orbit.view.yaw
+    const dt = [6.8, 10, 8.2][i % 3] / 1000
+    orbit.move(dt, stick(i % 2 ? 0.945 : 1, i % 4 ? -0.065 : 0.03, 1.6), 0, 0, smooth)
+    reference.move(dt, { x: 1, y: 0 }, 0, 0, smooth)
+    assert.ok(Math.abs(orbit.view.yaw - reference.view.yaw) < 1e-9)
+    if (i > 90) assert.ok(Math.abs(last - orbit.view.yaw - expected) < 0.015 * expected)
+    assert.equal(orbit.view.pitch, initialPitch)
+  }
+  const last = orbit.view.yaw
+  orbit.move(1 / 120, neutral, 0, 0, smooth)
+  for (let i = 0; i < 13; i++) orbit.move(1 / 120, stick(-0.8, 0.8, 1.6), 0, 0, smooth)
+  assert.ok(orbit.view.yaw > last)
+  assert.ok(orbit.view.pitch > initialPitch)
+})
+
+test('small variations during a partial pan are damped without losing intentional changes', () => {
+  const orbit = createOrbit()
+  const samples: number[] = []
+  for (let i = 0; i < 240; i++) {
+    const last = orbit.view.yaw
+    orbit.move(1 / 120, stick(i % 4 < 2 ? 0.63 : 0.67, 0.04, 1.6), 0, 0, smooth)
+    if (i > 90) samples.push(((last - orbit.view.yaw) * 120 * 180) / Math.PI)
+  }
+  assert.ok(Math.max(...samples) - Math.min(...samples) < 0.6)
+  assert.ok(Math.min(...samples) > 45 && Math.max(...samples) < 55)
+  const last = orbit.view.yaw
+  for (let i = 0; i < 6; i++) orbit.move(1 / 120, { x: -1, y: 0 }, 0, 0, smooth)
+  assert.ok(orbit.view.yaw > last)
 })
 
 test('a crest behind the player does not snap the camera forward or hide the target', () => {

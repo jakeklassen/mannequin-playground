@@ -2,7 +2,8 @@ import { Suspense, useEffect, useLayoutEffect, useCallback, useMemo, useRef, use
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber'
 import { type Group } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { createChaseCamera } from './camera.ts'
+import { createChaseCamera, defaultStickSpeed } from './camera.ts'
+import { createPanProbe } from './panProbe.ts'
 import { createPresentation, sceneOptions, stepTime } from './presentation.ts'
 import { FrameProbe, PerformancePanel } from './PerformancePanel.tsx'
 import { createFrameStats } from './frameStats.ts'
@@ -31,7 +32,12 @@ function model() {
   const style = styles.find((s) => s.toLowerCase() === query) ?? 'Trail'
   return {
     stats: createFrameStats(),
-    camera: { smooth: params.get('camera') !== 'direct', sensitivity: 0.75 },
+    camera: {
+      smooth: params.get('camera') !== 'direct',
+      sensitivity: 0.75,
+      stickSpeed: defaultStickSpeed,
+    },
+    probe: createPanProbe(),
     hills,
     b: spawn(style, hills),
     previousRun: params.get('run') === 'previous',
@@ -120,7 +126,7 @@ function Player({ sim, refresh }: { sim: Simulation; refresh: () => void }) {
     [sim],
   )
   useEffect(() => {
-    const c = controls(gl.domElement, () => sim.reset++)
+    const c = controls(gl.domElement, () => sim.reset++, sim.probe)
     input.current = c
     return () => c.dispose()
   }, [gl, sim])
@@ -365,7 +371,13 @@ export function App() {
           )}
         </Suspense>
       </Canvas>
-      <PerformancePanel stats={sim.stats} lowDpr={lowDpr} setLowDpr={setLowDpr} stride={!!clip} />
+      <PerformancePanel
+        stats={sim.stats}
+        probe={sim.probe}
+        lowDpr={lowDpr}
+        setLowDpr={setLowDpr}
+        stride={!!clip}
+      />
       <header>
         <h1>
           <i />
@@ -485,7 +497,7 @@ export function App() {
         <aside>
           <strong>Camera</strong>
           <label>
-            Look speed{' '}
+            Mouse speed{' '}
             <output>
               {sim.camera.smooth ? Math.round(sim.camera.sensitivity * 100) + '%' : 'Direct · 100%'}
             </output>
@@ -498,6 +510,22 @@ export function App() {
               value={sim.camera.sensitivity}
               onChange={(e) => {
                 sim.camera.sensitivity = e.target.valueAsNumber
+                refresh()
+              }}
+            />
+          </label>
+          <label>
+            Stick speed{' '}
+            <output>{sim.camera.smooth ? sim.camera.stickSpeed + '°/s' : 'Direct · 172°/s'}</output>
+            <input
+              type="range"
+              disabled={!sim.camera.smooth}
+              min={45}
+              max={180}
+              step={5}
+              value={sim.camera.stickSpeed}
+              onChange={(e) => {
+                sim.camera.stickSpeed = e.target.valueAsNumber
                 refresh()
               }}
             />

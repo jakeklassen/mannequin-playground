@@ -102,6 +102,8 @@ export function gamepadReader() {
     const pressed = focused ? buttons & ~held : 0
     held = buttons
     const axis = (i: number) => (focused ? (pad?.axes[i] ?? 0) : 0)
+    const rawX = axis(2),
+      rawY = axis(3)
     const trigger = focused ? (pad?.buttons[7]?.value ?? 0) : 0
     return {
       labels: pad ? labels(pad.id) : null,
@@ -110,7 +112,9 @@ export function gamepadReader() {
       leftTrigger: focused && (pad?.buttons[6]?.value ?? 0) > 0.5,
       jumpHeld: focused && !!(buttons & button.south),
       move: moveStick(axis(0), axis(1)),
-      look: stick(axis(2), axis(3), 1.6),
+      rawX,
+      rawY,
+      look: stick(rawX, rawY, 1.6),
       sprint: Math.min(1, Math.max(0, (trigger - 0.06) / 0.9)),
       zoom: focused ? Number(!!(held & button.down)) - Number(!!(held & button.up)) : 0,
     }
