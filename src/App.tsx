@@ -3,9 +3,8 @@ import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber'
 import { type Group } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { createChaseCamera, defaultStickSpeed } from './camera.ts'
-import { createPanProbe } from './panProbe.ts'
 import { createPresentation, sceneOptions, stepTime } from './presentation.ts'
-import { FrameProbe, MatchMouse, PerformancePanel } from './PerformancePanel.tsx'
+import { FrameProbe, PerformancePanel } from './PerformancePanel.tsx'
 import { createFrameStats } from './frameStats.ts'
 import { createGearPose } from './gear.ts'
 import { createSurfacePose } from './surfacePose.ts'
@@ -37,7 +36,6 @@ function model() {
       sensitivity: 0.75,
       stickSpeed: defaultStickSpeed,
     },
-    probe: createPanProbe(),
     hills,
     b: spawn(style, hills),
     previousRun: params.get('run') === 'previous',
@@ -126,7 +124,7 @@ function Player({ sim, refresh }: { sim: Simulation; refresh: () => void }) {
     [sim],
   )
   useEffect(() => {
-    const c = controls(gl.domElement, () => sim.reset++, sim.probe)
+    const c = controls(gl.domElement, () => sim.reset++)
     input.current = c
     return () => c.dispose()
   }, [gl, sim])
@@ -341,14 +339,6 @@ export function App() {
       }
     }
   }
-  const match = {
-    probe: sim.probe,
-    stickSpeed: sim.camera.smooth ? sim.camera.stickSpeed : undefined,
-    matchSpeed(speed: number) {
-      sim.camera.stickSpeed = speed
-      refresh()
-    },
-  }
   const pad = sim.pad.labels
   const item = sim.item
   const keys = pad
@@ -381,14 +371,7 @@ export function App() {
           )}
         </Suspense>
       </Canvas>
-      <PerformancePanel
-        stats={sim.stats}
-        {...match}
-        tuning={open}
-        lowDpr={lowDpr}
-        setLowDpr={setLowDpr}
-        stride={!!clip}
-      />
+      <PerformancePanel stats={sim.stats} lowDpr={lowDpr} setLowDpr={setLowDpr} stride={!!clip} />
       <header>
         <h1>
           <i />
@@ -541,7 +524,6 @@ export function App() {
               }}
             />
           </label>
-          <MatchMouse {...match} />
           <strong className="movement-title">Movement</strong>
           <div className="choices" aria-label="Locomotion" role="group">
             {styles.map((name) => (

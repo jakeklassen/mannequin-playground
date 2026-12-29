@@ -1,8 +1,7 @@
 import { createOrbit, type CameraSettings } from './camera.ts'
 import { button, type Pad } from './gamepad.ts'
-import type { PanProbe } from './panProbe.ts'
 
-export function controls(canvas: HTMLCanvasElement, reset: () => void, probe: PanProbe) {
+export function controls(canvas: HTMLCanvasElement, reset: () => void) {
   const keys = new Set<string>()
   let attack = false,
     interact = false,
@@ -11,11 +10,7 @@ export function controls(canvas: HTMLCanvasElement, reset: () => void, probe: Pa
     originY = 0
   let jump = false,
     dragging = false
-  const { view, move: pan, recenter: center } = createOrbit()
-  function recenter(angle = 0) {
-    probe.stop()
-    center(angle)
-  }
+  const { view, move: pan, recenter } = createOrbit()
   let lastX = 0,
     lastY = 0,
     dx = 0,
@@ -35,7 +30,6 @@ export function controls(canvas: HTMLCanvasElement, reset: () => void, probe: Pa
     keys.delete(e.code)
   }
   function clear() {
-    probe.stop()
     keys.clear()
     interact = attack = click = false
     jump = false
@@ -82,18 +76,7 @@ export function controls(canvas: HTMLCanvasElement, reset: () => void, probe: Pa
     recenter,
     read(dt: number, pad: Pad, heading: number, settings: CameraSettings) {
       if (pad.pressed & button.rightStick && !pad.leftTrigger) recenter(heading - Math.PI)
-      const yaw = view.yaw,
-        pitch = view.pitch
-      const look = probe.input(pad.look, dragging || !!(dx || dy || pad.pressed))
-      pan(dt, look, dx, dy, settings)
-      probe.record(
-        dt,
-        pad.rawX,
-        pad.rawY,
-        yaw - view.yaw,
-        view.pitch - pitch,
-        dragging && !look.x && !look.y,
-      )
+      pan(dt, pad.look, dx, dy, settings)
       dx = dy = 0
       view.distance = Math.min(10, Math.max(2.6, view.distance + pad.zoom * dt * 5))
       const key = (s: string) => Number(keys.has(s))
@@ -115,7 +98,6 @@ export function controls(canvas: HTMLCanvasElement, reset: () => void, probe: Pa
       }
     },
     dispose() {
-      probe.reset()
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
       window.removeEventListener('blur', clear)

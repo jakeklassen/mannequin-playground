@@ -21,6 +21,27 @@ test('60 Hz pointer packets advance on every 120 Hz refresh and preserve total t
   assert.ok(Math.abs(orbit.view.yaw + 2.4) < 1e-7)
 })
 
+test('a held stick follows an equivalent smooth mouse drag frame by frame', () => {
+  const settings = { ...smooth, sensitivity: 0.75 }
+  for (const hz of [60, 90, 120, 144, 240]) {
+    const pad = createOrbit(),
+      mouse = createOrbit()
+    const angle = (settings.stickSpeed * Math.PI) / (180 * hz)
+    const dx = angle / (0.005 * settings.sensitivity)
+    for (let i = 0; i < hz; i++) {
+      const last = pad.view.yaw
+      pad.move(1 / hz, { x: 1, y: 0 }, 0, 0, settings)
+      mouse.move(1 / hz, neutral, dx, 0, settings)
+      assert.ok(Math.abs(pad.view.yaw - mouse.view.yaw) < 1e-10)
+      assert.ok(pad.view.yaw < last)
+      if (i > hz / 2) assert.ok(Math.abs(last - pad.view.yaw - angle) < 1e-8)
+    }
+    const release = pad.view.yaw
+    for (let i = 0; i < hz; i++) pad.move(1 / hz, neutral, 0, 0, settings)
+    assert.ok(((release - pad.view.yaw) * 180) / Math.PI < 1)
+  }
+})
+
 test('a steady stick pan stays even with millisecond timestamps and crosses the yaw wrap', () => {
   const orbit = createOrbit()
   let last = 0
@@ -98,15 +119,16 @@ test('a noisy horizontal hold stays level and even under uneven 120 Hz timestamp
 test('small variations during a partial pan are damped without losing intentional changes', () => {
   const orbit = createOrbit()
   const samples: number[] = []
+  const settings = { ...smooth, stickSpeed: 100 }
   for (let i = 0; i < 240; i++) {
     const last = orbit.view.yaw
-    orbit.move(1 / 120, stick(i % 4 < 2 ? 0.63 : 0.67, 0.04, 1.6), 0, 0, smooth)
+    orbit.move(1 / 120, stick(i % 4 < 2 ? 0.63 : 0.67, 0.04, 1.6), 0, 0, settings)
     if (i > 90) samples.push(((last - orbit.view.yaw) * 120 * 180) / Math.PI)
   }
   assert.ok(Math.max(...samples) - Math.min(...samples) < 0.6)
   assert.ok(Math.min(...samples) > 45 && Math.max(...samples) < 55)
   const last = orbit.view.yaw
-  for (let i = 0; i < 6; i++) orbit.move(1 / 120, { x: -1, y: 0 }, 0, 0, smooth)
+  for (let i = 0; i < 6; i++) orbit.move(1 / 120, { x: -1, y: 0 }, 0, 0, settings)
   assert.ok(orbit.view.yaw > last)
 })
 

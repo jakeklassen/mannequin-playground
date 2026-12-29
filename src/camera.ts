@@ -5,9 +5,12 @@ import type { Body } from './motion.ts'
 const { clamp, damp } = MathUtils
 export const initialPitch = 0.27
 
-// A critically damped axis. Integrate the step response analytically so a
-// pointer packet can span multiple refreshes without changing the final angle.
-function axis(initial: number) {
+// One critically damped response for mouse displacement and stick speed.
+// At a fixed frame rate, filtering velocity then integrating gives the same
+// motion as integrating first and filtering the target angle.
+const response = 59
+const stickBrake = 160
+function axis(initial: number, releaseRate = response) {
   let value = initial,
     velocity = 0
   return {
@@ -16,8 +19,8 @@ function axis(initial: number) {
       value = angle
       return angle
     },
-    follow(target: number, dt: number, travel: number) {
-      const rate = 59
+    follow(target: number, dt: number, travel = 0) {
+      const rate = target === 0 ? releaseRate : response
       const decay = Math.exp(-rate * dt)
       // The stick already supplies a filtered rate. Move both ends of the
       // spring by its travel so only pointer deltas go through this filter.
@@ -36,38 +39,15 @@ function steadyAxis(component: number, radius: number) {
   return radius ? component * MathUtils.smoothstep(Math.abs(component) / radius, 0.09, 0.27) : 0
 }
 
-function turnAxis() {
-  let speed = 0
-  return {
-    reset() {
-      speed = 0
-    },
-    travel(target: number, dt: number) {
-      // Filter the turn rate more at a steady hold. Brake quickly on release
-      // or reversal, and integrate the exponential over this exact interval.
-      const change = target - speed
-      const rate =
-        target === 0
-          ? 105
-          : target * speed < 0
-            ? 80
-            : 13 + 19 * MathUtils.smoothstep(Math.abs(change), 0.045, 0.3)
-      const gain = -Math.expm1(-rate * dt)
-      speed += change * gain
-      if (target === 0 && Math.abs(speed) < 0.00001) speed = 0
-      return target * dt - (change * gain) / rate
-    },
-  }
-}
-
-export const defaultStickSpeed = 100
+export const defaultStickSpeed = 72
 export type CameraSettings = { smooth: boolean; sensitivity: number; stickSpeed: number }
 
 export function createOrbit() {
   const horizontal = axis(0),
     vertical = axis(initialPitch)
-  const turn = turnAxis(),
-    tilt = turnAxis()
+  // Brake more quickly on release to keep small aim corrections precise.
+  const turn = axis(0, stickBrake),
+    tilt = axis(0, stickBrake)
   const view = { yaw: 0, pitch: initialPitch, distance: 5.1 }
   let yaw = 0,
     pitch = initialPitch,
@@ -75,8 +55,8 @@ export function createOrbit() {
     period = 0,
     late = false
   function recenter(angle = 0) {
-    turn.reset()
-    tilt.reset()
+    turn.reset(0)
+    tilt.reset(0)
     view.yaw = yaw = horizontal.reset(angle)
     view.pitch = pitch = vertical.reset(initialPitch)
   }
@@ -88,8 +68,8 @@ export function createOrbit() {
     settings: CameraSettings,
   ) {
     if (!settings.smooth) {
-      turn.reset()
-      tilt.reset()
+      turn.reset(0)
+      tilt.reset(0)
       yaw -= dx * 0.005 + look.x * dt * 3
       pitch = clamp(pitch + dy * 0.005 + look.y * dt * 2, -0.08, 1.26)
       view.yaw = horizontal.reset(yaw)
@@ -107,14 +87,14 @@ export function createOrbit() {
     }
     const step = dt > 0 ? period : 0
     const radius = Math.hypot(look.x, look.y)
-    // Preserve magnitude after straightening the direction. Near the rim
-    // every horizontal hold should request the same turn rate as the test.
+    // Hold a constant speed at the rim even if the stick wobbles slightly.
     const x = steadyAxis(look.x, radius),
       y = steadyAxis(look.y, radius)
     const scale = radius ? Math.min(1, radius / 0.92) / Math.hypot(x, y) : 0
-    const speed = MathUtils.degToRad(settings.stickSpeed)
-    const pan = -turn.travel(x * scale, step) * speed
-    const rise = clamp(pitch + tilt.travel(y * scale, step) * speed * (2 / 3), -0.08, 1.26) - pitch
+    const distance = MathUtils.degToRad(settings.stickSpeed) * step
+    const pan = -turn.follow(x * scale, step) * distance
+    const verticalSpeed = tilt.follow(y * scale, step)
+    const rise = clamp(pitch + verticalSpeed * distance * (2 / 3), -0.08, 1.26) - pitch
     yaw += pan - dx * 0.005 * settings.sensitivity
     pitch = clamp(pitch + rise + dy * 0.005 * settings.sensitivity, -0.08, 1.26)
     interval = Math.abs(interval - dt) > 0.0015 ? dt : damp(interval, dt, 10, dt)

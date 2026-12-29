@@ -1,5 +1,4 @@
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
-import type { PanProbe } from './panProbe.ts'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { addEffect, addAfterEffect, useThree } from '@react-three/fiber'
 import { createGpuTimer, type FrameStats } from './frameStats.ts'
 
@@ -43,68 +42,13 @@ export function FrameProbe({ stats }: { stats: FrameStats }) {
   return null
 }
 
-function savePan(probe: PanProbe) {
-  const link = document.createElement('a')
-  const url = URL.createObjectURL(new Blob([probe.csv()], { type: 'text/csv' }))
-  link.download = 'camera-pan.csv'
-  link.href = url
-  link.click()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
-
-type MatchProps = {
-  probe: PanProbe
-  stickSpeed: number | undefined
-  matchSpeed: (speed: number) => void
-}
-
-export function MatchMouse({ probe, stickSpeed, matchSpeed }: MatchProps) {
-  const mouse = useSyncExternalStore(probe.subscribe, probe.sampledSpeed)
-  const direct = stickSpeed === undefined
-  const matched = mouse === stickSpeed
-  const hint = direct
-    ? 'Press F to use Smooth mode.'
-    : !mouse
-      ? 'Drag across the scene for a second.'
-      : mouse < 15
-        ? 'Drag a little faster to reach 15°/s.'
-        : mouse > 180
-          ? 'Drag more slowly to stay below 180°/s.'
-          : matched
-            ? 'Full stick matches your mouse speed.'
-            : 'Apply this speed at full stick.'
-  return (
-    <div className="mouse-match">
-      <button
-        className="match-pan"
-        disabled={direct || mouse < 15 || mouse > 180 || matched}
-        onClick={() => matchSpeed(mouse)}
-      >
-        Match mouse
-        {mouse > 0 && !direct && <span>{mouse}°/s</span>}
-      </button>
-      <small>{hint}</small>
-    </div>
-  )
-}
-
-type PanelProps = MatchProps & {
-  tuning: boolean
+type PanelProps = {
   stats: FrameStats
   lowDpr: boolean
   setLowDpr: (low: boolean) => void
   stride: boolean
 }
-export function PerformancePanel({
-  stats,
-  probe,
-  stickSpeed,
-  matchSpeed,
-  tuning,
-  lowDpr,
-  setLowDpr,
-  stride,
-}: PanelProps) {
+export function PerformancePanel({ stats, lowDpr, setLowDpr, stride }: PanelProps) {
   const [expanded, setExpanded] = useState(() => new URLSearchParams(location.search).has('perf'))
   const [data, update] = useState(stats.read)
   useEffect(() => {
@@ -129,18 +73,6 @@ export function PerformancePanel({
   useEffect(() => {
     stats.expanded = expanded
   }, [stats, expanded])
-  const sampling = (expanded || tuning) && !stride
-  useEffect(() => {
-    if (!expanded) probe.stop()
-  }, [expanded, probe])
-  useEffect(() => {
-    probe.enabled = sampling
-    return () => {
-      probe.enabled = false
-      probe.reset()
-    }
-  }, [sampling, probe])
-  const pan = expanded && !stride ? probe.read() : undefined
   const ms = (v?: number) => (v === undefined ? '—' : v.toFixed(1) + ' ms')
   return (
     <section className={'perf' + (stride ? ' perf-stride' : '')} aria-label="Performance">
@@ -243,36 +175,6 @@ export function PerformancePanel({
               1× DPR
             </button>
           </div>
-          {!stride && (
-            <div className="perf-pan">
-              <div
-                className="perf-caption"
-                title="Raw right stick X and Y · Horizontal orbit angle per frame"
-              >
-                RS {pan ? pan.x.toFixed(2) + ', ' + pan.y.toFixed(2) : '—'}
-                <span>{pan ? pan.step.toFixed(3) + '°/frame' : '—'}</span>
-              </div>
-              <div className="perf-caption perf-rate">
-                Pan {pan?.speed ?? 0}°/s <span>Full stick {stickSpeed ?? 172}°/s</span>
-              </div>
-              <MatchMouse probe={probe} stickSpeed={stickSpeed} matchSpeed={matchSpeed} />
-              <div className="perf-density">
-                <button
-                  aria-pressed={probe.testing}
-                  title="Simulate a full right stick for four seconds. Move the stick or drag to cancel."
-                  onClick={probe.toggle}
-                >
-                  {probe.testing ? 'Stop pan' : 'Test pan · 4 s'}
-                </button>
-                <button
-                  title="Save the last four seconds of stick and camera motion locally"
-                  onClick={() => savePan(probe)}
-                >
-                  Save CSV
-                </button>
-              </div>
-            </div>
-          )}
         </div>
       )}
     </section>
