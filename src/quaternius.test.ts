@@ -10,8 +10,8 @@ import { createGearPose } from './gear.ts'
 import { hillFloor } from './hills.ts'
 import {
   equipment,
-  toggleGear,
-  placeStick,
+  handGrip,
+  placeWeapon,
   reach as weaponLength,
   target,
   tickPlayer,
@@ -42,7 +42,7 @@ async function game() {
     terrain.restore()
     const pose = motions.pose(b, item, (time += dt))
     terrain.apply(b)
-    placeStick(item, b, gear.apply(item, b, pose), wrist)
+    placeWeapon(item, b, gear.apply(item, b, pose), wrist)
     scene.updateMatrixWorld(true)
     return Math.min(...legs.map((l) => new Box3().setFromObject(l, true).min.y)) - b.y
   }
@@ -184,7 +184,7 @@ test('Quaternius running jump extends before contact and recovers on the same co
   }
   assert.ok(high > 0.25 && b.grounded && step < 0.2, 'peak hand travel ' + step)
 })
-test('Quaternius kneeling pose reaches the stick, keeps the knee above ground and releases it', async () => {
+test('Quaternius kneeling pose reaches the sword, keeps the knee above ground and releases it', async () => {
   const { item, tick, wrist } = await game()
   tick()
   const goal = item.grip.clone()
@@ -192,8 +192,11 @@ test('Quaternius kneeling pose reaches the stick, keeps the knee above ground an
     item.interact = true
     for (let i = 0; i < 75; i++) {
       assert.ok(tick() >= -0.001)
-      if (held && i === 32)
-        assert.ok(wrist.localToWorld(new Vector3(-0.087, 0, 0.012)).distanceTo(goal) < 0.025)
+      if (held && i === 32) assert.ok(wrist.localToWorld(handGrip.clone()).distanceTo(goal) < 0.025)
+      // Measure the lowest point on the shield rim while lifting or lowering it.
+      const face = new Vector3(0, 0, 1).applyQuaternion(item.shieldRotation)
+      const rim = item.shield.y + 0.076 * face.y - 0.31 * Math.hypot(face.x, face.z)
+      assert.ok(rim > 0, 'shield rim crossed the ground')
     }
     assert.equal(item.held, held)
   }
@@ -286,8 +289,7 @@ test('interrupting a pivot through neutral accepts new input and keeps pose chan
 test('the forearm cuffs and sword grip stay fixed through all three hit windows', async () => {
   const { item, b, tick, bone } = await game()
   Object.assign(b, { x: target.x, z: target.z + 1, hills: true })
-  toggleGear(item)
-  item.interact = true
+  item.held = true
   const hits: number[] = []
   for (let i = 0; i < 270; i++) {
     item.attack = i % 12 === 0 && i < 36
@@ -320,17 +322,14 @@ test('the forearm cuffs and sword grip stay fixed through all three hit windows'
     assert.ok(Math.abs(item.direction.length() - 1) < 1e-6)
   }
   assert.deepEqual(hits, [0, 1, 2])
-  toggleGear(item)
-  assert.ok(!item.sword && !item.held)
-  item.held = true
-  toggleGear(item)
-  toggleGear(item)
-  assert.ok(!item.sword && item.held)
+  item.interact = true
+  for (let i = 0; i < 70; i++) tick()
+  assert.ok(!item.held)
 })
 test('a full sprint and reversal on the steep hill clear the ground with both shoes and the shield', async () => {
   const { b, item, tick, legs, motions } = await game()
   Object.assign(b, { hills: true, z: -3, yaw: -Math.PI / 2, y: hillFloor(0, -3) })
-  toggleGear(item)
+  item.held = true
   let highest = 0,
     turn = false,
     touches = 0
@@ -424,11 +423,10 @@ test('both traverses brace across the slope without rolling the downhill ankle',
 
 test('a loaded jog keeps shoulder motion, the palm inward and the point forward', async () => {
   const span = (values: number[]) => Math.max(...values) - Math.min(...values)
-  for (const mode of ['free', 'stick', 'sword']) {
+  for (const mode of ['free', 'sword']) {
     const { b, item, tick, bone, wrist } = await game()
     Object.assign(b, { yaw: 0, z: -2 })
-    if (mode === 'sword') toggleGear(item)
-    if (mode === 'stick') item.held = true
+    item.held = mode === 'sword'
     const shoulders: number[] = [],
       right: number[] = [],
       left: number[] = [],
@@ -460,51 +458,90 @@ test('a loaded jog keeps shoulder motion, the palm inward and the point forward'
     if (mode !== 'sword') assert.ok(span(left) > 0.44)
   }
 })
-for (const weapon of ['stick', 'sword']) {
-  test(weapon + ' stows on a sustained sprint and draws on slowdown or attack', async () => {
-    const { b, item, tick, wrist } = await game()
+test('sword and shield stow on a sustained sprint and draw on slowdown or attack', async () => {
+  const { b, item, tick, wrist } = await game()
+  Object.assign(b, { yaw: 0, z: -5, hills: true, y: hillFloor(0, -5) })
+  item.held = true
+  const sprint = () => tick(8.1, 0, true, 1)
+  for (let i = 0; i < 55; i++) tick(5.556)
+  const last = item.grip.clone()
+  const neutral = new Quaternion()
+  for (let i = 0; i < 88; i++) {
+    sprint()
+    assert.ok(item.grip.distanceTo(last) < 0.2)
+    assert.ok(wrist.quaternion.angleTo(neutral) < 0.6)
+    last.copy(item.grip)
+  }
+  assert.equal(item.stow, 1)
+  assert.ok(item.grip.distanceTo(item.backGrip) < 0.001)
+  assert.ok(
+    item.direction.distanceTo(new Vector3(0, 1, 0).applyQuaternion(item.backRotation)) < 0.001,
+  )
+  assert.ok(item.shield.z < b.z)
+  for (let i = 0; i < 10; i++) tick(5.556)
+  assert.equal(item.stow, 1)
+  for (let i = 0; i < 70; i++) {
+    tick(5.556)
+    assert.ok(wrist.quaternion.angleTo(neutral) < 0.6)
+  }
+  assert.equal(item.stow, 0)
+  assert.equal(item.carry, 1)
+  for (let i = 0; i < 88; i++) sprint()
+  assert.equal(item.stow, 1)
+  item.attack = true
+  for (let i = 0; i < 30; i++) {
+    const dir = item.direction.clone()
+    tick()
+    assert.equal(item.action, 'attack')
+    assert.ok(item.direction.distanceTo(dir) < 0.7)
+  }
+  assert.equal(item.stow, 0)
+})
+test('the hilt clears the shoulder, slides down the sheath and releases without a wrist jump', async () => {
+  for (const phase of [0, 8, 24, 40]) {
+    const { item, b, tick, wrist, bone } = await game()
     Object.assign(b, { yaw: 0, z: -5 })
-    if (weapon === 'sword') toggleGear(item)
-    else item.held = true
-    const sprint = () => tick(8.1, 0, true, 1)
-    for (let i = 0; i < 55; i++) tick(5.556)
-    const last = item.grip.clone()
-    const neutral = new Quaternion()
-    for (let i = 0; i < 65; i++) {
-      sprint()
-      assert.ok(item.grip.distanceTo(last) < 0.2)
-      assert.ok(wrist.quaternion.angleTo(neutral) < 0.6)
-      last.copy(item.grip)
+    item.held = true
+    for (let i = 0; i < 55 + phase; i++) tick(5.556)
+    const last = wrist.getWorldPosition(new Vector3())
+    const relative = new Vector3(),
+      q = new Quaternion()
+    let travel = 0,
+      previous = Infinity,
+      peak = 0,
+      samples = 0
+    for (let i = 0; i < 90; i++) {
+      tick(8.1, 0, true, 1)
+      const current = wrist.getWorldPosition(new Vector3())
+      assert.ok(current.distanceTo(last) < 0.18, 'wrist jumped between frames')
+      last.copy(current)
+      peak = Math.max(peak, item.grip.y - bone('Neck').getWorldPosition(current).y)
+      if (item.stow <= 0.65) {
+        const cuff = bone('LeftForeArm').localToWorld(new Vector3(0.166, 0, 0.008))
+        assert.ok(cuff.distanceTo(item.shield) < 0.001, 'shield left the arm during the swing')
+        if (item.stow > 0.61) assert.ok(item.shield.z < b.z, 'shield has to reach the back first')
+      }
+      if (item.stow < 0.49 || item.stow > 0.72) continue
+      const axis = new Vector3(0, 1, 0).applyQuaternion(item.backRotation)
+      relative
+        .subVectors(item.grip, item.backGrip)
+        .applyQuaternion(q.copy(item.backRotation).invert())
+      assert.ok(axis.y < -0.4 && item.direction.dot(axis) > 0.999)
+      assert.ok(Math.hypot(relative.x, relative.z) < 0.002)
+      assert.ok(-relative.y <= previous && relative.y <= 0.001)
+      assert.ok(wrist.localToWorld(handGrip.clone()).distanceTo(item.grip) < 0.001)
+      previous = -relative.y
+      travel = Math.max(travel, previous)
+      samples++
     }
+    assert.ok(peak > 0.2 && travel > 0.25 && previous < 0.01 && samples >= 14)
     assert.equal(item.stow, 1)
-    assert.ok(item.grip.distanceTo(item.backGrip) < 0.001)
-    assert.ok(
-      item.direction.distanceTo(new Vector3(0, 1, 0).applyQuaternion(item.backRotation)) < 0.001,
-    )
-    if (item.sword) assert.ok(item.shield.z < b.z)
-    for (let i = 0; i < 10; i++) tick(5.556)
-    assert.equal(item.stow, 1)
-    for (let i = 0; i < 53; i++) {
-      tick(5.556)
-      assert.ok(wrist.quaternion.angleTo(neutral) < 0.6)
-    }
-    assert.equal(item.stow, 0)
-    assert.equal(item.carry, 1)
-    for (let i = 0; i < 66; i++) sprint()
-    assert.equal(item.stow, 1)
-    item.attack = true
-    for (let i = 0; i < 16; i++) {
-      const dir = item.direction.clone()
-      tick()
-      assert.equal(item.action, 'attack')
-      assert.ok(item.direction.distanceTo(dir) < 0.7)
-    }
-    assert.equal(item.stow, 0)
-  })
-}
+  }
+})
+
 test('a low blade lifts clear of the uphill side on a traverse', async () => {
   const { b, item, tick } = await game()
-  toggleGear(item)
+  item.held = true
   Object.assign(b, { hills: true, yaw: 0, x: -7.8, z: -8, y: hillFloor(-7.8, -8) })
   const tip = new Vector3()
   for (let i = 0; i < 230; i++) {

@@ -1,5 +1,13 @@
 import { Euler, MathUtils, Matrix4, Quaternion, Vector3, type Mesh, type Object3D } from 'three'
-import { attackLengths, reach as weaponLength, type Equipment, type StickPose } from './actions.ts'
+import {
+  attackLengths,
+  reach as weaponLength,
+  type Equipment,
+  type WeaponPose,
+  handGrip,
+  gripHeight,
+  seated,
+} from './actions.ts'
 import { hillFloor, hillGradient } from './hills.ts'
 import { type Body } from './motion.ts'
 
@@ -10,10 +18,51 @@ const { smoothstep } = MathUtils
 const identity = new Quaternion(),
   up = new Vector3(0, 1, 0)
 const toHand = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2)
-const sling = new Quaternion()
-  .setFromAxisAngle(new Vector3(0, 0, 1), -2.46)
-  .multiply(new Quaternion().setFromAxisAngle(up, -0.65))
-const behind = new Quaternion().setFromAxisAngle(up, Math.PI)
+// The blade runs from the right shoulder to the opposite hip. An open
+// channel guides the upper blade. The final 27 cm slide into a closed boot.
+const dock = new Vector3(-0.243, 0.063, -0.222)
+const diagonal = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), -2.52)
+const sling = diagonal.clone().multiply(new Quaternion().setFromAxisAngle(up, -0.45))
+const travel = 0.27
+const raised = dock.clone().addScaledVector(up.clone().applyQuaternion(diagonal), -travel)
+const entry = diagonal.clone().multiply(new Quaternion().setFromAxisAngle(up, -1.29))
+
+// Author the arc in shoulder space. The guard follows the forearm while
+// the point goes up in front, back outside the head, then down behind it.
+function orientation(tip: number[], crossbar: number[]) {
+  const y = new Vector3().fromArray(tip).normalize()
+  const z = new Vector3().fromArray(crossbar).cross(y).normalize()
+  const x = new Vector3().crossVectors(y, z)
+  return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, z))
+}
+function key(grip: number[], tip: number[], crossbar: number[]) {
+  return { grip: new Vector3().fromArray(grip), q: orientation(tip, crossbar) }
+}
+const arc = [
+  key([-0.46, -0.32, 0.34], [-0.2, 0.94, 0.33], [0.2, 0.35, -0.9]),
+  key([-0.44, -0.12, 0.41], [-0.11, 1, -0.18], [0.15, -0.18, -1]),
+  key([-0.43, 0.12, 0.36], [-0.05, 0.38, -0.92], [0.06, -0.92, -0.39]),
+  key([-0.385, 0.26, 0.24], [-0.04, -0.31, -1], [0, -1, 0.31]),
+  key([-0.39, 0.3, 0.025], [0.08, -0.65, -0.76], [-0.18, -0.77, 0.65]),
+  key([-0.405, 0.296, -0.137], [0.3, -0.84, -0.45], [-0.22, -0.5, 0.87]),
+  { grip: raised, q: entry },
+]
+// Sweep the shield past the hip before sliding the forearm out of the cuffs.
+const alongArm = new Vector3(1, 0, 0)
+const armWide = new Quaternion().setFromUnitVectors(
+  alongArm,
+  new Vector3(0.66, -0.71, -0.25).normalize(),
+)
+const armBack = new Quaternion().setFromUnitVectors(
+  alongArm,
+  new Vector3(0.52, -0.34, -0.78).normalize(),
+)
+const cuffLow = orientation([1, 0, 0], [0, -1, 0.15])
+const cuffBack = orientation([0.5, 0, -0.866], [-0.65, -0.66, -0.36])
+const behind = new Quaternion().setFromAxisAngle(alongArm, Math.PI)
+// Guide the released hand forward before blending it into the sprint.
+// A direct blend to the pumping arm can change arcs at 180 degrees.
+const releasePose = orientation([0.45, 0.2, -0.88], [-0.65, -0.52, -0.54]).multiply(toHand)
 // Keep some of the animated arm pump, but shorten it for a loaded hand.
 // Work in the animated pelvis frame. During a planted turn this can be
 // facing a very different direction from the controller.
@@ -48,7 +97,7 @@ export function createGearPose(scene: Object3D) {
   }
   // Stabilise the ribcage in the direction of the animated pelvis. Preserve
   // the underlying gaze and arm pump independently of the spine correction.
-  function loadedTorso(yaw: number, weight: number, packed: number, bank: number, shield: boolean) {
+  function loadedTorso(yaw: number, weight: number, packed: number, bank: number) {
     if (!weight) return
     head.getWorldQuaternion(gaze)
     arms.forEach(({ arm }, i) => arm.getWorldQuaternion(baseline[i]))
@@ -61,7 +110,7 @@ export function createGearPose(scene: Object3D) {
       j.getWorldQuaternion(local)
       if (high) local.slerp(sourceChest, 1 - packed)
       euler.setFromQuaternion(local.premultiply(basis), 'YXZ')
-      const twist = high ? MathUtils.lerp(shield ? 0.29 : 0.34, 0.32, packed) : 0.36 + 0.11 * packed
+      const twist = high ? MathUtils.lerp(0.29, 0.32, packed) : 0.36 + 0.11 * packed
       const pitch = high ? 0.49 + 0.17 * packed : 0.31 + 0.19 * packed
       set(
         j,
@@ -89,57 +138,81 @@ export function createGearPose(scene: Object3D) {
     const z = new Vector3().crossVectors(x, y).normalize()
     y.crossVectors(z, x)
     back.setFromRotationMatrix(matrix.makeBasis(x, y, z))
-    a.backGrip.set(-0.255, 0.035, -0.165).applyQuaternion(back).add(base)
+    a.backGrip.copy(dock).applyQuaternion(back).add(base)
     a.backRotation.copy(back).multiply(sling)
   }
-  // Reach over the weapon shoulder. The elbow travels outside the body
-  // and the wrist releases as the hilt settles into the back mount.
-  function reachBack(a: Equipment, weight: number, released: boolean) {
+  const grip = new Vector3(),
+    wrist = new Vector3(),
+    shoulder = new Vector3()
+  const line = new Vector3(),
+    pole = new Vector3(),
+    bicep = new Vector3(),
+    lowerDir = new Vector3()
+  const target = new Quaternion(),
+    forearm = new Quaternion()
+  function reachBack(t: number, weight: number) {
     const { arm, elbow, hand } = arms[1]
-    const start = arm.getWorldPosition(new Vector3())
-    const dock = toHand.clone().premultiply(a.backRotation)
-    const dockWrist = a.backGrip.clone().sub(new Vector3(-0.088, -0.043, 0).applyQuaternion(dock))
-    const target = hand.getWorldQuaternion(new Quaternion()).slerp(dock, weight)
-    const axis = dockWrist.sub(start)
+    const aligned = 0.49
+    if (t < aligned) {
+      const f = MathUtils.clamp((t - 0.13) / (aligned - 0.13), 0, 1) * (arc.length - 1)
+      const i = Math.min(arc.length - 2, Math.floor(f))
+      grip.lerpVectors(arc[i].grip, arc[i + 1].grip, f - i)
+      target.slerpQuaternions(arc[i].q, arc[i + 1].q, f - i)
+    } else {
+      const slide = smoothstep(t, aligned, seated)
+      grip.lerpVectors(raised, dock, slide)
+      target.slerpQuaternions(entry, sling, slide)
+    }
+    // Solve the arm to the grip, keeping the elbow on the guard side of
+    // the wrist. Preserve both segment lengths and put twist on the forearm.
+    grip.applyQuaternion(back).add(base)
+    target.premultiply(back)
+    pole.set(1, 0, 0).applyQuaternion(target)
+    target.multiply(toHand)
+    wrist.copy(handGrip).applyQuaternion(target).negate().add(grip)
+    arm.getWorldPosition(shoulder)
+    line.subVectors(wrist, shoulder)
     const upper = elbow.position.length(),
       lower = hand.position.length()
-    const d = MathUtils.clamp(axis.length(), 0.09, upper + lower - 0.006)
-    axis.normalize()
-    const pole = new Vector3(-1, -0.52, 0.69).applyQuaternion(back)
-    pole.addScaledVector(axis, -pole.dot(axis)).normalize()
+    const d = MathUtils.clamp(line.length(), Math.abs(upper - lower) + 0.001, upper + lower - 0.001)
+    line.normalize()
+    pole.addScaledVector(line, -pole.dot(line)).normalize()
     const along = (upper * upper - lower * lower + d * d) / (2 * d)
-    const bicep = axis
-      .clone()
+    bicep
+      .copy(line)
       .multiplyScalar(along)
       .addScaledVector(pole, Math.sqrt(Math.max(0, upper * upper - along * along)))
-    const forearm = axis.multiplyScalar(d).sub(bicep)
-    // Interpolate the two link directions through separate arcs. Trying
-    // to solve every point on a straight wrist path can invert the elbow.
-    const original = elbow.getWorldPosition(new Vector3())
-    const upperDir = original.clone().sub(start).normalize()
-    const lowerDir = hand.getWorldPosition(new Vector3()).sub(original).normalize()
-    const arc = 4 * weight * (1 - weight)
-    upperDir
-      .lerp(bicep.normalize(), weight)
-      .addScaledVector(new Vector3(-0.44, 0.06, -0.74).applyQuaternion(back), arc)
-    // Sweep the hilt behind the shoulder, then let the free arm swing forward.
-    const arcDir = released ? swing.set(-0.1, 0.04, 0.98) : swing.set(-0.12, -0.28, -0.42)
-    lowerDir.lerp(forearm.normalize(), weight).addScaledVector(arcDir.applyQuaternion(back), arc)
-    function aim(j: Object3D, child: Object3D, dir: Vector3) {
-      const old = child.getWorldPosition(swing).sub(j.getWorldPosition(origin)).normalize()
-      rotation.setFromUnitVectors(old, dir.normalize()).multiply(j.getWorldQuaternion(local))
-      world(j, rotation)
+    lowerDir.copy(line).multiplyScalar(d).sub(bicep).normalize()
+    const old = elbow.getWorldPosition(swing).sub(shoulder).normalize()
+    rotation.setFromUnitVectors(old, bicep.normalize()).multiply(arm.getWorldQuaternion(local))
+    world(arm, rotation, weight)
+    swing.copy(hand.position).normalize().applyQuaternion(target)
+    forearm.setFromUnitVectors(swing, lowerDir).multiply(target)
+    target.premultiply(rotation.copy(forearm).invert())
+    if (t > seated)
+      forearm.slerp(local.copy(back).multiply(releasePose), smoothstep(t, seated, 0.87))
+    world(elbow, forearm, weight)
+    hand.quaternion.slerp(target, weight)
+  }
+
+  // Both pickup and drop pass through the same hilt position at contact.
+  const chain = [arms[1].elbow, arms[1].arm]
+  function reachHilt(item: Equipment, t: number) {
+    const weight = smoothstep(t, 0.195, 0.255) * (1 - smoothstep(t, 0.285, 0.377))
+    if (!weight) return
+    const hand = arms[1].hand
+    hand.localToWorld(grip.copy(handGrip))
+    wrist.set(item.x, item.y + gripHeight, item.z).lerp(grip, 1 - weight)
+    for (let pass = 0; pass < 6; pass++) {
+      for (const bone of chain) {
+        bone.getWorldPosition(origin)
+        hand.localToWorld(grip.copy(handGrip))
+        line.subVectors(grip, origin).normalize()
+        pole.subVectors(wrist, origin).normalize()
+        rotation.setFromUnitVectors(line, pole).multiply(bone.getWorldQuaternion(local))
+        world(bone, rotation)
+      }
     }
-    aim(arm, elbow, upperDir)
-    aim(elbow, hand, lowerDir)
-    const alongHand = swing.set(-1, 0, 0).applyQuaternion(target)
-    // Forearm and hand both run down local -X. Put axial rotation on
-    // the forearm, leaving only the grip bend for the wrist.
-    rotation.setFromUnitVectors(alongHand, lowerDir).multiply(target)
-    world(elbow, rotation, smoothstep(weight, 0, 0.14))
-    const bend = rotation.angleTo(target)
-    if (bend > 0.49) target.slerp(rotation, 1 - 0.49 / bend)
-    world(hand, target)
   }
 
   const joints = [
@@ -175,7 +248,7 @@ export function createGearPose(scene: Object3D) {
     const { elbow, hand } = arms[1]
     for (let i = 0; i < 3; i++) {
       hand.getWorldDirection(forward)
-      hand.localToWorld(tip.set(-0.088, -0.043, 0)).addScaledVector(forward, weaponLength)
+      hand.localToWorld(tip.copy(handGrip)).addScaledVector(forward, weaponLength)
       const margin = tip.y - hillFloor(tip.x, tip.z)
       if (margin > 0.105) break
       axis.crossVectors(forward, up).normalize()
@@ -184,8 +257,8 @@ export function createGearPose(scene: Object3D) {
       world(elbow, rotation)
     }
   }
-  function apply(a: Equipment, b: Body, pose: StickPose | null) {
-    if (!pose || (!a.sword && !a.carry && !a.stow)) return pose
+  function apply(a: Equipment, b: Body, pose: WeaponPose | null) {
+    if (!pose) return pose
     for (const { j, q } of joints) q.copy(j.quaternion)
     changed = true
     hips.getWorldDirection(forward)
@@ -198,15 +271,19 @@ export function createGearPose(scene: Object3D) {
       (a.queued ? 1 : 1 - smoothstep(f, 0.77, 1))
     const [left, right] = arms
     const load = smoothstep(a.carry, 0, 1) * (1 - strike)
-    const packed = smoothstep(a.stow, 0.64, 1)
+    const packed = smoothstep(a.stow, seated, 1)
+    const picking = a.action === 'pickup' || a.action === 'drop'
+    const lift = picking
+      ? smoothstep(a.action === 'pickup' ? a.elapsed : 0.56 - a.elapsed, 0.3, 0.49)
+      : 1
     // Opposite knee travel gives a phase-locked impulse without a second clock.
     const beat = MathUtils.clamp(
       rightKnee.getWorldPosition(swing).sub(leftKnee.getWorldPosition(origin)).dot(forward) * 1.68,
       -1,
       1,
     )
-    loadedTorso(yaw, load * (1 - 0.86 * b.pivot), packed, b.bank, a.sword)
-    if (a.stow > 0) mountFrame(a)
+    loadedTorso(yaw, load * (1 - 0.86 * b.pivot), packed, b.bank)
+    mountFrame(a)
     function pump(side: typeof left) {
       side.hand.getWorldPosition(swing)
       side.arm.getWorldPosition(origin)
@@ -214,43 +291,62 @@ export function createGearPose(scene: Object3D) {
     }
     const front = pump(left),
       rear = pump(right)
-    const carry = 1 - strike
+    const carry = (1 - strike) * lift
     const draw = 1 - packed
-    if (a.sword) {
-      const shieldWeight = 1 - smoothstep(a.stow, 0.27, 0.84)
-      set(
+    const shieldWeight = lift * (1 - smoothstep(a.stow, 0.43, 0.9))
+    set(
+      left.arm,
+      MathUtils.lerp(-0.23 - 0.24 * front + 0.34 * strike, -0.1 - 0.12 * beat, load),
+      yaw,
+      -1.09,
+      (0.78 + 0.21 * load) * shieldWeight,
+    )
+    set(
+      left.elbow,
+      MathUtils.lerp(-1.75 - 0.19 * front + 0.16 * strike, -1.59 - 0.11 * beat, load) -
+        0.31 * climb,
+      yaw - 0.05,
+      -1.52,
+      (0.84 + 0.15 * load) * shieldWeight,
+    )
+    if (picking) {
+      // The kneeling clip reaches with only the right hand. Bring the left
+      // forearm forward to meet the shield before the mannequin stands up.
+      const t = a.action === 'pickup' ? a.elapsed : 0.56 - a.elapsed
+      const weight = smoothstep(t, 0.12, 0.25) * (1 - smoothstep(t, 0.335, 0.46))
+      set(left.arm, -0.1, b.yaw, -1.1, weight)
+      set(left.elbow, -0.5 - 1.21 * pose.grip, b.yaw, -Math.PI / 2, weight)
+    }
+    const sweep = smoothstep(a.stow, 0.24, 0.51) * (1 - smoothstep(a.stow, 0.79, 1))
+    if (sweep > 0) {
+      const t = smoothstep(a.stow, 0.47, 0.74)
+      world(
         left.arm,
-        MathUtils.lerp(-0.23 - 0.24 * front + 0.34 * strike, -0.1 - 0.12 * beat, load),
-        yaw,
-        -1.09,
-        (0.78 + 0.21 * load) * shieldWeight,
+        rotation.copy(back).multiply(local.slerpQuaternions(armWide, armBack, t)),
+        sweep,
       )
-      set(
+      world(
         left.elbow,
-        MathUtils.lerp(-1.75 - 0.19 * front + 0.16 * strike, -1.59 - 0.11 * beat, load) -
-          0.31 * climb,
-        yaw - 0.05,
-        -1.52,
-        (0.84 + 0.15 * load) * shieldWeight,
+        rotation.copy(back).multiply(local.slerpQuaternions(cuffLow, cuffBack, t)),
+        sweep,
       )
-      left.hand.quaternion.slerp(identity, shieldWeight)
-      left.glove.morphTargetInfluences![0] = MathUtils.lerp(0.43, 1, shieldWeight)
-      left.elbow.localToWorld(a.shield.set(0.166, 0, 0.008))
-      left.elbow.getWorldQuaternion(a.shieldRotation).multiply(brace)
-      if (a.stow > 0) {
-        const t = smoothstep(a.stow, 0.06, 0.74)
-        const arc = 4 * t * (1 - t)
-        a.shield
-          .lerp(origin.set(0.035, -0.322, -0.181).applyQuaternion(back).add(base), t)
-          .add(swing.set(0.24, 0, -0.23).applyQuaternion(back).multiplyScalar(arc))
-        a.shieldRotation.slerp(local.copy(back).multiply(behind), t)
-      }
+    }
+    const grasp = lift * (1 - smoothstep(a.stow, 0.65, 0.8))
+    left.hand.quaternion.slerp(identity, grasp)
+    left.glove.morphTargetInfluences![0] = MathUtils.lerp(0.43, 1, grasp)
+    left.elbow.localToWorld(a.shield.set(0.166, 0, 0.008))
+    left.elbow.getWorldQuaternion(a.shieldRotation).multiply(brace)
+    if (a.stow > 0.65) {
+      const t = smoothstep(a.stow, 0.65, 0.81)
+      a.shield.lerp(origin.set(0.045, -0.325, -0.3).applyQuaternion(back).add(base), t)
+      a.shieldRotation.slerp(local.copy(back).multiply(behind), t)
     }
     // Carry with the elbow behind the ribs and a neutral, inward-facing palm.
     // The thumb and weapon point forward, down and just outside the knee.
-    const held = a.sword ? carry : load
-    const reach = smoothstep(a.stow, 0.025, 0.635)
-    if (!packed) {
+    const held = carry * draw
+    const reach =
+      a.action === 'attack' ? smoothstep(a.stow, 0.04, 0.36) : smoothstep(a.stow, 0, 0.15)
+    if (held > 0) {
       set(
         right.arm,
         MathUtils.lerp(0.15 - 0.25 * rear, 0.67 + 0.05 * beat, load),
@@ -265,7 +361,7 @@ export function createGearPose(scene: Object3D) {
         1.44 - (0.16 + 0.022 * rear) * load,
         (0.9 + 0.1 * load) * held,
       )
-      right.elbow.rotateX(-(0.48 + 0.076 * rear) * load)
+      right.elbow.rotateX(-(0.48 + 0.076 * rear) * load * draw)
       right.hand.quaternion.slerp(
         rotation.setFromEuler(
           euler.set(0.1 - 0.09 * load, -0.13 - (0.33 - 0.024 * rear) * load, -0.05),
@@ -273,7 +369,8 @@ export function createGearPose(scene: Object3D) {
         held,
       )
     }
-    if (reach > 0 && draw > 0) reachBack(a, reach * draw, packed > 0)
+    if (picking) reachHilt(a, a.action === 'pickup' ? a.elapsed : 0.56 - a.elapsed)
+    if (reach > 0 && draw > 0) reachBack(a.stow, reach * draw)
     if ('forearm' in pose && strike > 0) {
       // The procedural swing supplies a blade arc instead of a wrist
       // track. Share it between the forearm and a forward-angled grip.
@@ -283,7 +380,11 @@ export function createGearPose(scene: Object3D) {
     }
     if (b.hills && a.action === 'idle' && load > 0.01 && reach < 0.92)
       clearGround(load * (1 - smoothstep(reach, 0.56, 0.92)))
-    right.glove.morphTargetInfluences![0] = MathUtils.lerp(0.39, 1, draw)
+    right.glove.morphTargetInfluences![0] = MathUtils.lerp(
+      0.39,
+      1,
+      pose.grip * (1 - smoothstep(a.stow, seated, 0.83)),
+    )
     return pose
   }
   return { apply, restore }

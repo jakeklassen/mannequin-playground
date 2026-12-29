@@ -8,10 +8,10 @@ import { createRig } from './rig.ts'
 import { createGearPose } from './gear.ts'
 import {
   actionPose,
-  toggleGear,
+  handGrip,
   equipment,
   nearby,
-  placeStick,
+  placeWeapon,
   target,
   tickPlayer,
 } from './actions.ts'
@@ -36,12 +36,12 @@ async function practice() {
     const pose = actionPose(a, b)
     gear.restore()
     rig(b, (time += dt), pose)
-    placeStick(a, b, gear.apply(a, b, pose), wrist)
+    placeWeapon(a, b, gear.apply(a, b, pose), wrist)
   }
   return { a, b, tick, wrist }
 }
 
-test('the resting stick stays put and the hand reaches the grip at pickup', async () => {
+test('the resting sword stays put and the hand reaches the grip at pickup', async () => {
   const { a, b, tick, wrist } = await practice()
   tick()
   const direction = a.direction.clone(),
@@ -54,8 +54,7 @@ test('the resting stick stays put and the hand reaches the grip at pickup', asyn
   a.interact = true
   for (let i = 0; i < 68; i++) {
     tick()
-    if (i === 32)
-      assert.ok(wrist.localToWorld(new Vector3(-0.087, 0, 0.012)).distanceTo(grip) < 0.05)
+    if (i === 32) assert.ok(wrist.localToWorld(handGrip.clone()).distanceTo(grip) < 0.05)
   }
   assert.ok(a.held && a.action === 'idle')
   for (const held of [false, true]) {
@@ -67,7 +66,7 @@ test('the resting stick stays put and the hand reaches the grip at pickup', asyn
   }
 })
 
-test('a remote stick, an empty hand and airborne actions are ignored', () => {
+test('a remote sword, an empty hand and airborne actions are ignored', () => {
   const a = equipment(),
     b = { ...spawn('Trail'), x: 3 }
   a.interact = a.attack = true
@@ -133,7 +132,7 @@ test('a single swing recovers and a later input opens a new combo', async () => 
 test('procedural attacks also aim with the wrist and connect with the visible blade', async () => {
   const { a, b, tick, wrist } = await practice()
   Object.assign(b, { x: target.x, z: target.z + 1 })
-  toggleGear(a)
+  a.held = true
   const hits: number[] = []
   for (let i = 0; i < 270; i++) {
     a.attack = i % 12 === 0 && i < 36

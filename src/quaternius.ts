@@ -2,15 +2,13 @@ import {
   AnimationMixer,
   Box3,
   MathUtils,
-  Quaternion,
-  Vector3,
   type AnimationClip,
   type Object3D,
   type Mesh,
   type SkinnedMesh,
 } from 'three'
 import { gravityFor, speed, type Body } from './locomotion.ts'
-import { attackLengths, type Equipment, type StickPose } from './actions.ts'
+import { attackLengths, type Equipment, type WeaponPose } from './actions.ts'
 import { surface } from './motion.ts'
 import { pace } from './gait.ts'
 import { createPlantTurn, type TurnInput } from './plantTurn.ts'
@@ -72,44 +70,8 @@ export function createQuaternius(scene: Object3D, library: AnimationClip[]) {
   const bounds = new Box3()
   let correction = 0,
     forward = 0
-  const wrist = scene.getObjectByName('QuickRigCharacter_RightHand')!
   const hand = scene.getObjectByName('Right_Hand') as Mesh
   const other = scene.getObjectByName('Left_Hand') as Mesh
-  const rotation = new Quaternion(),
-    direction = new Vector3()
-  // Correct small differences in arm length at the pickup marker. Restore
-  // the mixer pose before the next evaluation, including on paused frames.
-  const arm = ['RightForeArm', 'RightArm'].map((n) => ({
-    bone: scene.getObjectByName('QuickRigCharacter_' + n)!,
-    saved: new Quaternion(),
-  }))
-  const gripPoint = new Vector3(),
-    goal = new Vector3(),
-    joint = new Vector3(),
-    from = new Vector3(),
-    to = new Vector3()
-  const turn = new Quaternion()
-  let adjusted = false
-  function reachStick(item: Equipment, weight: number) {
-    if (!weight) return
-    for (const { bone, saved } of arm) saved.copy(bone.quaternion)
-    adjusted = true
-    wrist.localToWorld(gripPoint.set(-0.087, 0, 0.012))
-    goal.set(item.x, item.y + 0.055, item.z).lerp(gripPoint, 1 - weight)
-    for (let pass = 0; pass < 6; pass++) {
-      for (const { bone } of arm) {
-        bone.getWorldPosition(joint)
-        wrist.localToWorld(gripPoint.set(-0.087, 0, 0.012))
-        from.subVectors(gripPoint, joint).normalize()
-        to.subVectors(goal, joint).normalize()
-        turn.setFromUnitVectors(from, to)
-        bone.getWorldQuaternion(rotation)
-        turn.multiply(rotation)
-        bone.parent!.getWorldQuaternion(rotation).invert()
-        bone.quaternion.copy(rotation.multiply(turn))
-      }
-    }
-  }
   let active = false
   let cycle = 0,
     cycleRate = 0,
@@ -134,7 +96,6 @@ export function createQuaternius(scene: Object3D, library: AnimationClip[]) {
     // The procedural rig does not write toe, head or intermediate spine rotations.
     legs[0].skeleton.pose()
     correction = forward = 0
-    adjusted = false
     active = false
   }
   function weights(b: Body) {
@@ -225,7 +186,7 @@ export function createQuaternius(scene: Object3D, library: AnimationClip[]) {
     take.action.time = clamp(t, 0, take.duration)
     take.action.weight = weight
   }
-  function pose(b: Body, item: Equipment, time: number, lag = 0): StickPose | null {
+  function pose(b: Body, item: Equipment, time: number, lag = 0): WeaponPose | null {
     // Sample the final fractional tick in the same time domain as the camera.
     // Rewind by the actual cycle increment so a loop wrap stays continuous.
     const sampleCycle = cycle - cycleRate * lag
@@ -237,8 +198,7 @@ export function createQuaternius(scene: Object3D, library: AnimationClip[]) {
     for (const c of clips) c.action.enabled = false
     let base = 1
     let grip = item.held ? 1 : 0,
-      sweep = 0,
-      reach = 0
+      sweep = 0
     const attacking = item.action === 'attack'
     const picking = item.action === 'pickup' || item.action === 'drop'
     let armed = item.held
@@ -246,8 +206,7 @@ export function createQuaternius(scene: Object3D, library: AnimationClip[]) {
       const t = item.action === 'pickup' ? item.elapsed : 0.56 - item.elapsed
       // Match the kneeling grip to the interaction marker in both directions.
       const frame = t < 0.27 ? (18.25 * t) / 0.27 : 18.25 + (39.75 * (t - 0.27)) / 0.29
-      grip = smoothstep(t, 0.235, 0.307)
-      reach = smoothstep(t, 0.195, 0.255) * (1 - smoothstep(t, 0.279, 0.327))
+      grip = smoothstep(t, 0.234, 0.327)
       const w = smoothstep(t, 0, 0.095) * (1 - smoothstep(t, 0.421, 0.56))
       sample(pickup, frame / 30, w)
       base -= w
@@ -335,10 +294,6 @@ export function createQuaternius(scene: Object3D, library: AnimationClip[]) {
     sample(sprint, phase * sprint.duration, moving * fast)
     // Pose blending can dip a knee or a toe below the contact plane even
     // when both original takes are grounded. Correct only penetration.
-    if (adjusted) {
-      for (const { bone, saved } of arm) bone.quaternion.copy(saved)
-      adjusted = false
-    }
     plant.restore()
     pelvis.position.y -= correction
     pelvis.position.z -= forward
@@ -364,20 +319,13 @@ export function createQuaternius(scene: Object3D, library: AnimationClip[]) {
       )
       pelvis.position.y += Math.max(0, b.y - sole)
     }
-    reachStick(item, reach)
     hand.morphTargetInfluences![0] = lerp(
       0.2 + 0.49 * close,
       1,
       grip * (1 - smoothstep(item.stow, 0.61, 0.9)),
     )
     other.morphTargetInfluences![0] = armed ? 0.63 : 0.2 + 0.49 * close
-    if (!grip) return null
-    // Orient the weapon along the animated fist. Keep the carry clear of
-    // the ground and use the unmodified blade axis through a strike.
-    direction.set(-0.25, 0, 1).normalize().applyQuaternion(wrist.getWorldQuaternion(rotation))
-    const yaw = Math.atan2(direction.x, direction.z) - b.yaw
-    const pitch = Math.asin(clamp(direction.y, -1, 1))
-    return { grip, sweep, yaw, pitch: attacking ? pitch : Math.max(pitch, -0.3) }
+    return grip || picking ? { grip, sweep } : null
   }
   return {
     tick,

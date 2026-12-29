@@ -8,7 +8,7 @@ A React Three Fiber playground for testing how a humanoid character moves. You s
 
 [Try Smooth](https://jakeklassen.github.io/mannequin-playground/) or [start in Direct](https://jakeklassen.github.io/mannequin-playground/?camera=direct). Switch between the two under **Tuning → Camera**. Compare a stationary pan, then circle the mannequin during a run.
 
-Smooth uses the same damped response for mouse drags and right-stick turns. Under **Tuning → Camera**, mouse speed starts at 75% and full-stick speed starts at 100°/s. The stick brakes quickly when released. Direct keeps the original immediate response at 172°/s. Both cameras lift above ridges to keep the player visible.
+The camera starts 10.2 m from its target. Zoom with the mouse wheel or D-pad up and down. Smooth uses the same damped response for mouse drags and right-stick turns. Under **Tuning → Camera**, mouse speed starts at 75% and full-stick speed starts at 100°/s. The stick brakes quickly when released. Direct keeps the original immediate response at 172°/s. Both cameras lift above ridges to keep the player visible.
 
 ## Performance
 
@@ -63,9 +63,9 @@ The live player uses the baked Quaternius clips. When you reverse direction at a
 
 On Hills, follow the arrows over the 2.2 m crest. The higher hill on the left is steeper and the right side has gentler inclines. White contour lines mark 0.5 m changes in height. Use the course button to switch to Platforms. Changing course resets the player to spawn and keeps the selected gear.
 
-Toggle the sword and shield while moving or standing. Jogging with either weapon keeps it low at the hip. Sustain a sprint to carry the gear on the back and free both arms. Ease off to draw again, or attack directly from a sprint. The sword uses the practice combo and the shield is a visual prop without a block action. Switch back to use the pickup stick.
+Pick up the sword and shield together under the orange marker with **E** or the top face button. Press again to drop both. The mannequin carries the blade low during a jog. Sprint to lift the sword over the right shoulder, slide it down into the back sheath and stow the shield. Ease off to draw again or attack directly from a sprint. The shield has no block action. [Start equipped](https://jakeklassen.github.io/mannequin-playground/?gear=sword) to skip the pickup.
 
-Try a light tilt, full stick, a curved run and a trigger sprint. Jump while moving, then walk off a block. At spawn pick up the stick and tap attack one, two or three times near the dummy. Each strike has its own recovery. [Retargeting notes](docs/retargeting.md) cover the blend choices and how to rebuild the clips.
+Try a light tilt, full stick, a curved run and a trigger sprint. Jump while moving, then walk off a block. Equip the sword and tap attack one, two or three times near the dummy. Each strike has its own recovery. [Retargeting notes](docs/retargeting.md) cover the blend choices and how to rebuild the clips.
 
 ### Movement presets
 
@@ -100,26 +100,25 @@ Run `node scripts/turn-study.ts` to compare the presets, or pass one or more loc
 1. Run sideways, reverse, and stop inside the launch circle. Compare Balanced, Agile, and Heavy under Tuning.
 2. Switch to Platforms with H and reset with R. Run down the center lane and jump near the last arrow. Repeat while sprinting and try to stop on the first block.
 3. Tap jump for a low hop or hold for full height. Walk off a platform without jumping, then try pressing jump just past the edge. The controller accepts a late press for 100 ms.
-4. Reset, pick up the stick under the orange marker and approach the orange training post ahead on the right. Face it from the white ring and tap attack three times. The three strikes each register once if the stick reaches the pad. Try a single press, a quick triple tap and a swing outside the ring. The hit count is cumulative until reset.
+4. Reset, pick up the sword and shield under the orange marker and approach the orange training post ahead on the right. Face it from the white ring and tap attack three times. The three strikes each register once if the blade reaches the pad. Try a single press, a quick triple tap and a swing outside the ring. The hit count is cumulative until reset.
 5. Orbit to a side view to check foot contact, posture, and landing compression. Adjust one slider at a time. Settings last until reload.
 
-| Action                 | Keyboard and mouse | Standard gamepad                             |
-| ---------------------- | ------------------ | -------------------------------------------- |
-| Move                   | WASD               | Left stick, tilt gently to walk              |
-| Walk                   | Hold C             | Tilt the stick about 40%                     |
-| Sprint                 | Hold Shift         | Squeeze RT / R2 for more speed               |
-| Jump                   | Space              | Bottom face button (A / × / Nintendo B)      |
-| Pick up or drop stick  | E                  | Top face button (Y / △ / Nintendo X)         |
-| Sword and shield       | Q                  | Right face button (B / ○ / Nintendo A)       |
-| Hills or Platforms     | H                  | Hold left trigger and press View / Share / − |
-| Attack with weapon     | J or left click    | Right bumper (RB / R1 / Nintendo R)          |
-| Orbit                  | Drag               | Right stick                                  |
-| Recenter behind player |                    | Click right stick                            |
-| Zoom                   | Wheel              | D-pad up/down                                |
-| Open or close Tuning   | Click Tuning       | Menu / Options / +                           |
-| Change movement preset | Tuning → Movement  | D-pad left/right while Tuning is open        |
-| Toggle frame timings   | P                  | Click the FPS readout                        |
-| Reset to start         | R                  | View / Share / −                             |
+| Action                           | Keyboard and mouse | Standard gamepad                             |
+| -------------------------------- | ------------------ | -------------------------------------------- |
+| Move                             | WASD               | Left stick, tilt gently to walk              |
+| Walk                             | Hold C             | Tilt the stick about 40%                     |
+| Sprint                           | Hold Shift         | Squeeze RT / R2 for more speed               |
+| Jump                             | Space              | Bottom face button (A / × / Nintendo B)      |
+| Pick up or drop sword and shield | E                  | Top face button (Y / △ / Nintendo X)         |
+| Hills or Platforms               | H                  | Hold left trigger and press View / Share / − |
+| Attack with weapon               | J or left click    | Right bumper (RB / R1 / Nintendo R)          |
+| Orbit                            | Drag               | Right stick                                  |
+| Recenter behind player           |                    | Click right stick                            |
+| Zoom                             | Wheel              | D-pad up/down                                |
+| Open or close Tuning             | Click Tuning       | Menu / Options / +                           |
+| Change movement preset           | Tuning → Movement  | D-pad left/right while Tuning is open        |
+| Toggle frame timings             | P                  | Click the FPS readout                        |
+| Reset to start                   | R                  | View / Share / −                             |
 
 ## Transfer a humanoid animation
 

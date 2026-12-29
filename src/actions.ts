@@ -6,10 +6,10 @@ import { surface, speed, step, type Body, type Tuning } from './motion.ts'
 const { smoothstep, lerp } = MathUtils
 export const target = { x: 2.85, z: -1.55, radius: 0.32 }
 export const reach = 0.96
+export const seated = 0.72
 export const attackLengths = [0.48, 0.46, 0.66]
-export const equipment = (sword = false) => ({
-  sword,
-  stickHeld: false,
+export const equipment = (held = false) => ({
+  held,
   carry: 0,
   stow: 0,
   sprintTime: 0,
@@ -19,11 +19,11 @@ export const equipment = (sword = false) => ({
   shield: new Vector3(),
   shieldRotation: new Quaternion(),
   swordRotation: new Quaternion(),
-  x: 0.425,
+  x: 0.965,
   y: 0,
-  z: 1.64,
-  yaw: 2.65,
-  held: sword,
+  z: 1.85,
+  yaw: 1.725,
+  sheath: 0,
   action: 'idle' as 'idle' | 'pickup' | 'drop' | 'attack',
   elapsed: 0,
   attack: false,
@@ -41,19 +41,10 @@ export const equipment = (sword = false) => ({
   grip: new Vector3(),
   direction: new Vector3(),
   contact: new Vector3(),
+  lastGrip: new Vector3(),
+  lastEdge: new Vector3(),
 })
 export type Equipment = ReturnType<typeof equipment>
-export function toggleGear(a: Equipment) {
-  if (a.action !== 'idle') return
-  if (!a.sword) a.stickHeld = a.held
-  a.sword = !a.sword
-  a.held = a.sword || a.stickHeld
-  if (!a.held) {
-    a.carry = a.stow = a.sprintTime = 0
-    a.onBack = false
-  }
-  a.interact = a.attack = false
-}
 export function nearby(a: Equipment, b: Body) {
   return (
     !a.held && b.grounded && Math.abs(a.y - b.y) < 0.16 && Math.hypot(b.x - a.x, b.z - a.z) < 1.5
@@ -96,11 +87,7 @@ function updateCarry(a: Equipment, b: Body, request: number, sprint: number, dt:
       a.sprintTime = 0
     }
   }
-  a.stow = MathUtils.clamp(
-    a.stow + dt * (a.onBack ? 1 / 0.36 : free ? -1 / 0.32 : -1 / 0.132),
-    0,
-    1,
-  )
+  a.stow = MathUtils.clamp(a.stow + dt * (a.onBack ? 1 / 0.57 : free ? -1 / 0.47 : -1 / 0.24), 0, 1)
   const load =
     free && b.grounded ? smoothstep(reversing ? Math.max(request, v) : v, 0.45, jog * 0.73) : 0
   a.carry += MathUtils.clamp(load - a.carry, -dt / (free ? 0.2 : 0.13), dt / 0.18)
@@ -117,7 +104,7 @@ export function tickPlayer(
   a.hitAge += dt
   const busy = a.action !== 'idle'
   if (b.grounded && !busy && !b.buffer) {
-    if (!a.sword && a.interact && (a.held || nearby(a, b))) {
+    if (a.interact && (a.held || nearby(a, b))) {
       a.action = a.held ? 'drop' : 'pickup'
       a.elapsed = 0
       a.aim = a.held ? b.yaw : Math.atan2(a.x - b.x, a.z - b.z) + 0.48
@@ -138,7 +125,7 @@ export function tickPlayer(
           a.z = pz
           a.yaw = b.yaw - 0.48
           if (b.hills) {
-            // Lay the stick along the contour, clear of the uphill face.
+            // Lay the blade along the contour, clear of the uphill face.
             const slope = hillGradient(px, pz)
             if (Math.hypot(slope.x, slope.z) > 0.03) a.yaw = Math.atan2(slope.z, -slope.x)
           }
@@ -155,7 +142,9 @@ export function tickPlayer(
     return
   }
   if (a.action !== 'idle') {
-    a.elapsed += dt
+    // Begin the windup immediately but leave time for the blade to clear
+    // the shoulder before the first hit window.
+    a.elapsed += a.action === 'attack' && a.stow > 0 ? dt * 0.55 : dt
     if (a.action === 'attack') {
       const f = a.elapsed / attackLengths[a.stage]
       if (a.queued && f >= 0.72) {
@@ -305,60 +294,76 @@ export function actionPose(a: Equipment, b: Body): Pose | null {
   }
 }
 
-// The stick's line starts inside the closed hand and extends along the
-// actual swing. Resolve against the padded portion once per contact window.
-export type StickPose = Pick<Pose, 'grip' | 'pitch' | 'yaw' | 'sweep'>
-// The closed hand curls in local XY around the handle along Z.
-// Guard and blade keep the same roll relative to the palm throughout.
+// Both pieces share a single pickup and drop. The world marker is the
+// hilt. The shield rests face up, beside the left hand of the kneeling pose.
+export type WeaponPose = Pick<Pose, 'grip' | 'sweep'> | Pose
+export const handGrip = new Vector3(-0.088, -0.043, 0)
+export const gripHeight = 0.065
 const up = new Vector3(0, 1, 0)
 const hilt = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 2)
-export function placeStick(a: Equipment, b: Body, pose: StickPose | null, wrist: Object3D) {
-  if (a.sword) {
-    wrist.localToWorld(a.grip.set(-0.088, -0.043, 0))
-    wrist.getWorldQuaternion(a.swordRotation).multiply(hilt)
-    a.direction.set(0, 1, 0).applyQuaternion(a.swordRotation)
-  } else {
-    if (pose) wrist.localToWorld(a.grip.set(-0.087, 0, 0.012))
-    const amount = pose?.grip ?? 0
-    const turn = b.yaw + (pose?.yaw ?? 0) - a.yaw
-    const yaw = a.yaw + amount * Math.atan2(Math.sin(turn), Math.cos(turn))
-    const pitch = (pose?.pitch ?? 0) * amount
-    a.direction.set(
-      Math.sin(yaw) * Math.cos(pitch),
-      Math.sin(pitch),
-      Math.cos(yaw) * Math.cos(pitch),
-    )
-    if (amount < 1) {
-      a.grip.set(
-        lerp(a.x, a.grip.x, amount),
-        lerp(a.y + 0.055, a.grip.y, amount),
-        lerp(a.z, a.grip.z, amount),
-      )
-    }
+const groundRotation = new Quaternion(),
+  flatFacing = new Quaternion(),
+  normal = new Vector3(),
+  offset = new Vector3()
+function restEquipment(a: Equipment, b: Body, grip: number) {
+  const { x, y, z, yaw } = a
+  const floor = surface(b)
+  const sx = x + 0.61 * Math.cos(yaw + 0.48) - 0.075 * Math.sin(yaw + 0.48)
+  const sz = z - 0.61 * Math.sin(yaw + 0.48) - 0.075 * Math.cos(yaw + 0.48)
+  const slope = b.hills ? hillGradient(sx, sz) : { x: 0, z: 0 }
+  normal.set(-slope.x, 1, -slope.z).normalize()
+  const height = b.hills ? floor(sx, sz) : y
+  offset.set(sx, height, sz).addScaledVector(normal, 0.085)
+  a.shield.lerp(offset, 1 - grip)
+  groundRotation.setFromUnitVectors(offset.set(0, 0, 1), normal)
+  groundRotation.multiply(
+    flatFacing.setFromAxisAngle(offset.set(0, 0, 1), yaw + 0.48 + Math.PI / 2),
+  )
+  a.shieldRotation.slerp(groundRotation, 1 - grip)
+  a.grip.lerp(offset.set(x, y + gripHeight, z), 1 - grip)
+  groundRotation.setFromAxisAngle(up, yaw).multiply(hilt)
+  a.swordRotation.slerp(groundRotation, 1 - grip)
+}
+
+export function placeWeapon(a: Equipment, b: Body, pose: WeaponPose | null, wrist: Object3D) {
+  a.lastGrip.copy(a.grip)
+  a.lastEdge.copy(a.direction)
+  const grip = pose?.grip ?? 0
+  a.sheath = grip
+  wrist.localToWorld(a.grip.copy(handGrip))
+  wrist.getWorldQuaternion(a.swordRotation).multiply(hilt)
+  if (grip < 1) restEquipment(a, b, grip)
+  if (a.stow >= seated) {
+    a.grip.copy(a.backGrip)
+    a.swordRotation.copy(a.backRotation)
   }
-  if (!a.sword && a.held && (a.carry > 0 || a.stow > 0)) {
-    const w = Math.max(smoothstep(a.carry, 0, 1), smoothstep(a.stow, 0, 0.35))
-    wrist.getWorldQuaternion(a.swordRotation).multiply(hilt)
-    a.grip.lerp(wrist.localToWorld(new Vector3(-0.088, -0.043, 0)), w)
-    a.direction.lerp(up.clone().applyQuaternion(a.swordRotation), w).normalize()
-  }
-  // Both the visible blade and the contact ray follow the same socket.
-  if (a.stow > 0) {
-    const mount = smoothstep(a.stow, 0.48, 0.64)
-    a.grip.lerp(a.backGrip, mount)
-    if (a.sword) {
-      a.swordRotation.slerp(a.backRotation, mount)
-      a.direction.copy(up).applyQuaternion(a.swordRotation)
-    } else a.direction.lerp(up.clone().applyQuaternion(a.backRotation), mount).normalize()
-  }
+  a.direction.copy(up).applyQuaternion(a.swordRotation)
+  // Resolve hits against the visible edge once per strike.
   if (a.action !== 'attack' || a.struck || !pose || pose.sweep < 0.22) return
-  const { x, y, z } = a.direction
-  const dx = target.x - a.grip.x,
-    dz = target.z - a.grip.z
-  const t = MathUtils.clamp((dx * x + dz * z) / Math.max(0.00001, x * x + z * z), 0, reach)
-  const h = a.grip.y + t * y
-  if (h < 0.46 || h > 1.62 || Math.hypot(dx - t * x, dz - t * z) > target.radius + 0.055) return
-  a.contact.copy(a.grip).addScaledVector(a.direction, t)
+  // A fast cut can cross the entire pad between two simulation ticks.
+  // Subdivide the arc, keeping the physical blade length for each sample.
+  const steps = Math.max(1, Math.ceil(a.lastEdge.distanceTo(a.direction) / 0.18))
+  for (let i = 1; i <= steps; i++) {
+    const from = offset.lerpVectors(a.lastGrip, a.grip, i / steps)
+    const edge = normal.lerpVectors(a.lastEdge, a.direction, i / steps).normalize()
+    const dx = target.x - from.x,
+      dz = target.z - from.z
+    const t = MathUtils.clamp(
+      (dx * edge.x + dz * edge.z) / Math.max(0.00001, edge.x * edge.x + edge.z * edge.z),
+      0,
+      reach,
+    )
+    const h = from.y + t * edge.y
+    if (
+      h >= 0.46 &&
+      h <= 1.62 &&
+      Math.hypot(dx - t * edge.x, dz - t * edge.z) <= target.radius + 0.055
+    ) {
+      a.contact.copy(from).addScaledVector(edge, t)
+      break
+    }
+    if (i === steps) return
+  }
   a.struck = true
   a.hits++
   a.hitAge = 0

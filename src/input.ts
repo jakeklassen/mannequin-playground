@@ -1,4 +1,4 @@
-import { createOrbit, type CameraSettings } from './camera.ts'
+import { createOrbit, zoomDistance, type CameraSettings } from './camera.ts'
 import { button, type Pad } from './gamepad.ts'
 
 export function controls(canvas: HTMLCanvasElement, reset: () => void) {
@@ -61,7 +61,7 @@ export function controls(canvas: HTMLCanvasElement, reset: () => void) {
     }
   }
   function zoom(e: WheelEvent) {
-    view.distance = Math.min(10, Math.max(2.6, view.distance + e.deltaY * 0.004))
+    view.distance = zoomDistance(view.distance + e.deltaY * 0.004)
   }
   window.addEventListener('keydown', down)
   window.addEventListener('keyup', up)
@@ -78,7 +78,7 @@ export function controls(canvas: HTMLCanvasElement, reset: () => void) {
       if (pad.pressed & button.rightStick) recenter(heading - Math.PI)
       pan(dt, pad.look, dx, dy, settings)
       dx = dy = 0
-      view.distance = Math.min(10, Math.max(2.6, view.distance + pad.zoom * dt * 5))
+      view.distance = zoomDistance(view.distance + pad.zoom * dt * 5)
       const key = (s: string) => Number(keys.has(s))
       const x = key('KeyD') - key('KeyA') + pad.move.x,
         z = key('KeyS') - key('KeyW') + pad.move.y

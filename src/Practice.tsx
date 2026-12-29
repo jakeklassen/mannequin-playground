@@ -1,21 +1,13 @@
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
-import {
-  BufferAttribute,
-  BufferGeometry,
-  DoubleSide,
-  Group,
-  MeshStandardMaterial,
-  Vector3,
-} from 'three'
-import { Sword, Shield } from './Arsenal.tsx'
+import { BufferAttribute, BufferGeometry, DoubleSide, Group, MeshStandardMaterial } from 'three'
+import { Sword, Shield, Scabbard } from './Arsenal.tsx'
 import { reach, target, type Equipment } from './actions.ts'
 
-const up = new Vector3(0, 1, 0)
 const orange = '#ff5924'
 const slate = '#223549'
 
-// Keep a short, tapering strip at the moving end of the stick.
+// Keep a short, tapering strip at the moving end of the blade.
 function SwingTrail({ item }: { item: Equipment }) {
   const ribbon = useMemo(() => {
     const g = new BufferGeometry()
@@ -62,23 +54,27 @@ function SwingTrail({ item }: { item: Equipment }) {
 }
 
 export function Practice({ item }: { item: Equipment }) {
-  const club = useRef<Group>(null!),
+  const sword = useRef<Group>(null!),
+    sheath = useRef<Group>(null!),
     shield = useRef<Group>(null!),
     marker = useRef<Group>(null!),
     post = useRef<Group>(null!),
     flash = useRef<Group>(null!)
   const pad = useRef<MeshStandardMaterial>(null!)
   useFrame(({ clock }) => {
-    club.current.position.copy(item.grip)
-    if (item.sword) club.current.quaternion.copy(item.swordRotation)
-    else club.current.quaternion.setFromUnitVectors(up, item.direction)
+    sword.current.position.copy(item.grip)
+    sword.current.quaternion.copy(item.swordRotation)
+    sheath.current.visible = item.sheath > 0
+    sheath.current.position.copy(item.backGrip)
+    sheath.current.quaternion.copy(item.backRotation)
+    sheath.current.scale.setScalar(item.sheath)
     shield.current.position.copy(item.shield)
     shield.current.quaternion.copy(item.shieldRotation)
     marker.current.visible = !item.held && item.action === 'idle'
     marker.current.position.set(
-      item.x,
-      item.y + 0.27 + 0.045 * Math.sin(clock.elapsedTime * 4),
-      item.z,
+      (item.x + item.shield.x) / 2,
+      item.y + 0.49 + 0.045 * Math.sin(clock.elapsedTime * 4),
+      (item.z + item.shield.z) / 2,
     )
     marker.current.rotation.y = clock.elapsedTime * 1.9
     const t = item.hitAge
@@ -94,28 +90,14 @@ export function Practice({ item }: { item: Equipment }) {
   })
   return (
     <>
-      <group ref={shield}>{item.sword && <Shield />}</group>
-      <group ref={club}>
-        {item.sword ? (
-          <Sword />
-        ) : (
-          <>
-            <mesh castShadow position-y={0.38}>
-              <cylinderGeometry args={[0.044, 0.026, 1.16, 8]} />
-              <meshStandardMaterial color="#a3612f" flatShading />
-            </mesh>
-            <mesh castShadow position-y={-0.045}>
-              <cylinderGeometry args={[0.036, 0.035, 0.28, 8]} />
-              <meshStandardMaterial color={slate} />
-            </mesh>
-            {[-0.17, 0.095, 0.865, 0.918].map((y) => (
-              <mesh key={y} position-y={y}>
-                <cylinderGeometry args={[0.047, 0.047, 0.035, 8]} />
-                <meshStandardMaterial color={y === 0.865 ? '#fff0cc' : orange} />
-              </mesh>
-            ))}
-          </>
-        )}
+      <group ref={shield}>
+        <Shield />
+      </group>
+      <group ref={sword}>
+        <Sword />
+      </group>
+      <group ref={sheath}>
+        <Scabbard />
       </group>
       <group ref={marker}>
         <mesh>

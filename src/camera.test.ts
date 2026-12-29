@@ -2,12 +2,26 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { stick } from './gamepad.ts'
-import { createChaseCamera, createOrbit, defaultStickSpeed, initialPitch } from './camera.ts'
+import {
+  createChaseCamera,
+  createOrbit,
+  defaultStickSpeed,
+  initialPitch,
+  zoomDistance,
+} from './camera.ts'
 import { hillFloor } from './hills.ts'
 import { spawn, step, tuningFor } from './motion.ts'
 
 const smooth = { smooth: true, sensitivity: 1, stickSpeed: defaultStickSpeed },
   neutral = { x: 0, y: 0 }
+test('the default orbit is twice as far back with zoom room in both directions', () => {
+  const { distance } = createOrbit().view
+  assert.equal(distance, 10.2)
+  assert.equal(zoomDistance(distance), distance)
+  assert.ok(zoomDistance(distance + 1) > distance)
+  assert.ok(zoomDistance(distance - 1) < distance)
+})
+
 test('60 Hz pointer packets advance on every 120 Hz refresh and preserve total travel', () => {
   const orbit = createOrbit()
   let last = 0

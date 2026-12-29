@@ -3,6 +3,8 @@ import { hillFloor } from './hills.ts'
 import type { Body } from './motion.ts'
 
 const { clamp, damp } = MathUtils
+export const defaultDistance = 10.2
+export const zoomDistance = (distance: number) => clamp(distance, 2.6, 16)
 export const initialPitch = 0.27
 
 // One critically damped response for mouse displacement and stick speed.
@@ -48,7 +50,7 @@ export function createOrbit() {
   // Brake more quickly on release to keep small aim corrections precise.
   const turn = axis(0, stickBrake),
     tilt = axis(0, stickBrake)
-  const view = { yaw: 0, pitch: initialPitch, distance: 5.1 }
+  const view = { yaw: 0, pitch: initialPitch, distance: defaultDistance }
   let yaw = 0,
     pitch = initialPitch
   function recenter(angle = 0) {

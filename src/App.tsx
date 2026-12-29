@@ -23,7 +23,7 @@ import { FrameProbe, PerformancePanel } from './PerformancePanel.tsx'
 import { createFrameStats } from './frameStats.ts'
 import { createGearPose } from './gear.ts'
 import { createSurfacePose } from './surfacePose.ts'
-import { equipment, toggleGear, nearby, placeStick, tickPlayer } from './actions.ts'
+import { equipment, nearby, placeWeapon, tickPlayer } from './actions.ts'
 import { Practice } from './Practice.tsx'
 import { Course } from './Course'
 import { controls } from './input'
@@ -51,6 +51,7 @@ function model() {
     },
     hills,
     b: spawn(gameplayStyle, hills),
+    startArmed: sword,
     item: equipment(sword),
     hint: '',
     reset: 0,
@@ -109,7 +110,7 @@ function Player({ sim, refresh }: { sim: Simulation; refresh: () => void }) {
     hillside.restore()
     const held = library.pose(b, item, time, lag)
     hillside.apply(b)
-    placeStick(item, b, gear.apply(item, b, held), wrist)
+    placeWeapon(item, b, gear.apply(item, b, held), wrist)
   }
   const gl = useThree((s) => s.gl)
   const input = useRef<ReturnType<typeof controls> | null>(null)
@@ -143,8 +144,9 @@ function Player({ sim, refresh }: { sim: Simulation; refresh: () => void }) {
     const dt = Math.min(0.08, cam.frameTime(sim.stats.delta ?? delta))
     cam.time += dt
     if (cam.reset !== sim.reset) {
+      const armed = sim.b.hills === sim.hills ? sim.startArmed : item.held
       sim.b = spawn(sim.b.style, sim.hills)
-      Object.assign(item, equipment(item.sword))
+      Object.assign(item, equipment(armed))
       sim.hint = ''
       cam.display.capture(sim.b)
       cam.acc = 0
@@ -270,10 +272,6 @@ export function App() {
   })
   const [preset, select] = useState<keyof typeof presets | 'Custom'>(sim.initialPreset)
   const procedural = clip && clip.mode !== 'Retarget' && clip.mode !== 'BVH'
-  const changeGear = useCallback(() => {
-    toggleGear(sim.item)
-    draw((n) => n + 1)
-  }, [sim])
   const changeCourse = useCallback(() => {
     sim.hills = !sim.hills
     sim.reset++
@@ -290,12 +288,11 @@ export function App() {
         return
       }
       if (e.key === 'Escape') setOpen(false)
-      if (e.code === 'KeyQ') changeGear()
       if (e.code === 'KeyH') changeCourse()
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [clip, procedural, changeGear, changeCourse])
+  }, [clip, procedural, changeCourse])
 
   function applyPreset(name: keyof typeof presets) {
     sim.tune = tuningFor(name, gameplayStyle)
@@ -317,7 +314,6 @@ export function App() {
       return
     }
     if (pressed & button.menu) return setOpen(!open)
-    if (pressed & button.east) changeGear()
     if (pressed & button.view) {
       if (sim.pad.leftTrigger) changeCourse()
       else sim.reset++
@@ -551,14 +547,20 @@ export function App() {
               <b>{sim.velocity}</b> m/s <em>{sim.state}</em>
             </div>
             <div className="equipment">
-              <button
-                onClick={changeGear}
-                aria-pressed={item.sword}
-                title="Toggle sword and shield"
-                disabled={item.action !== 'idle'}
-              >
-                <kbd>{pad?.east ?? 'Q'}</kbd>Sword + shield
-              </button>
+              {(item.held || nearby(item, sim.b) || item.action !== 'idle') && (
+                <button
+                  onClick={() => {
+                    item.interact = true
+                  }}
+                  disabled={item.action !== 'idle' || !sim.b.grounded}
+                >
+                  <kbd>{pad?.north ?? 'E'}</kbd>
+                  {item.action === 'pickup' || (!item.held && item.action !== 'drop')
+                    ? 'Pick up'
+                    : 'Drop'}{' '}
+                  sword + shield
+                </button>
+              )}
               {item.held && (
                 <>
                   <span>
@@ -573,11 +575,6 @@ export function App() {
                     ))}
                   </span>
                 </>
-              )}
-              {!item.sword && (item.held || nearby(item, sim.b) || item.action !== 'idle') && (
-                <span>
-                  <kbd>{pad?.north ?? 'E'}</kbd> {item.held ? 'Drop' : 'Pick up stick'}
-                </span>
               )}
               {item.hits > 0 && (
                 <span className="hits">

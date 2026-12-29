@@ -492,11 +492,15 @@ kbd {
   padding: 0 10px;
   gap: 4px;
 }
-.equipment button[aria-pressed='true'] {
-  background: #236357;
+.equipment button:disabled {
+  opacity: 0.65;
+  cursor: default;
 }
-.equipment button:hover {
+.equipment button:hover:enabled {
   background: #34465b;
+}
+.equipment:empty {
+  display: none;
 }
 .equipment {
   display: flex;
