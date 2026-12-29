@@ -9,7 +9,7 @@ export const initialPitch = 0.27
 // At a fixed frame rate, filtering velocity then integrating gives the same
 // motion as integrating first and filtering the target angle.
 const response = 59
-const stickBrake = 160
+const stickBrake = 180
 function axis(initial: number, releaseRate = response) {
   let value = initial,
     velocity = 0
@@ -39,7 +39,7 @@ function steadyAxis(component: number, radius: number) {
   return radius ? component * MathUtils.smoothstep(Math.abs(component) / radius, 0.09, 0.27) : 0
 }
 
-export const defaultStickSpeed = 72
+export const defaultStickSpeed = 100
 export type CameraSettings = { smooth: boolean; sensitivity: number; stickSpeed: number }
 
 export function createOrbit() {
@@ -52,9 +52,9 @@ export function createOrbit() {
   let yaw = 0,
     pitch = initialPitch,
     interval = 0,
-    period = 0,
-    late = false
+    previousDt = 0
   function recenter(angle = 0) {
+    previousDt = 0
     turn.reset(0)
     tilt.reset(0)
     view.yaw = yaw = horizontal.reset(angle)
@@ -68,6 +68,7 @@ export function createOrbit() {
     settings: CameraSettings,
   ) {
     if (!settings.smooth) {
+      previousDt = 0
       turn.reset(0)
       tilt.reset(0)
       yaw -= dx * 0.005 + look.x * dt * 3
@@ -76,16 +77,11 @@ export function createOrbit() {
       view.pitch = vertical.reset(pitch)
       return
     }
-    // Don't turn through an entire stall on the next frame. Keep one normal
-    // step for a late frame, then follow a sustained drop in refresh rate.
-    if (dt > 0) {
-      if (period > 0 && dt > period * 1.4 && !late) late = true
-      else {
-        late = false
-        period = Math.abs(dt - period) > period * 0.4 ? dt : period + (dt - period) * 0.08
-      }
-    }
-    const step = dt > 0 ? period : 0
+    // A held stick requests degrees per second. Use elapsed frame time so
+    // the orbit advances on the same clock as the moving player. Limit only
+    // an isolated stall, and accept a sustained rate change on the next frame.
+    const step = previousDt > 0 && dt > previousDt * 1.5 ? previousDt : dt
+    if (dt > 0) previousDt = dt
     const radius = Math.hypot(look.x, look.y)
     // Hold a constant speed at the rim even if the stick wobbles slightly.
     const x = steadyAxis(look.x, radius),

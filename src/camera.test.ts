@@ -42,16 +42,14 @@ test('a held stick follows an equivalent smooth mouse drag frame by frame', () =
   }
 })
 
-test('a steady stick pan stays even with millisecond timestamps and crosses the yaw wrap', () => {
+test('a steady stick maintains degrees per second with rounded timestamps across the yaw wrap', () => {
   const orbit = createOrbit()
   let last = 0
   for (let i = 1; i <= 360; i++) {
     const dt = (Math.round((i * 1000) / 120) - Math.round(((i - 1) * 1000) / 120)) / 1000
     orbit.move(dt, { x: 1, y: 0 }, 0, 0, smooth)
     if (i > 60)
-      assert.ok(
-        Math.abs(last - orbit.view.yaw - (defaultStickSpeed * Math.PI) / 180 / 120) < 0.0003,
-      )
+      assert.ok(Math.abs((last - orbit.view.yaw) / dt - (defaultStickSpeed * Math.PI) / 180) < 1e-8)
     last = orbit.view.yaw
   }
   assert.ok(orbit.view.yaw < -Math.PI)
@@ -59,6 +57,25 @@ test('a steady stick pan stays even with millisecond timestamps and crosses the 
   orbit.move(1 / 120, neutral, 0, 0, smooth)
   assert.equal(orbit.view.yaw, 1.6)
 })
+
+test('stick travel agrees with elapsed time across irregular frames in both axes', () => {
+  const intervals = [8.4, 7.5, 9.2, 7.7, 8.9, 8.3, 7.9, 8.8, 8.3, 7.4, 9, 8.1, 8.8]
+  const diagonal = stick(1, 1, 1.6)
+  const orbit = createOrbit()
+  const settings = { ...smooth, stickSpeed: 100 }
+  // Settle the turn while keeping the pitch clear of its limits.
+  for (let i = 0; i < 120; i++) orbit.move(1 / 120, diagonal, 0, 0, settings)
+  const { yaw, pitch } = orbit.view
+  let elapsed = 0
+  for (const ms of intervals) {
+    elapsed += ms / 1000
+    orbit.move(ms / 1000, diagonal, 0, 0, settings)
+    const travel = (elapsed * settings.stickSpeed * Math.PI) / (180 * Math.SQRT2)
+    assert.ok(Math.abs(orbit.view.yaw - yaw + travel) < 1e-9)
+    assert.ok(Math.abs(orbit.view.pitch - pitch - (travel * 2) / 3) < 1e-9)
+  }
+})
+
 test('Direct preserves immediate input and the original full stick speed', () => {
   const orbit = createOrbit()
   const direct = { ...smooth, smooth: false, sensitivity: 0.75 }
@@ -98,7 +115,7 @@ test('a single late frame cannot produce a catch-up turn, but sustained 60 Hz st
 
 test('a noisy horizontal hold stays level and even under uneven 120 Hz timestamps', () => {
   const orbit = createOrbit()
-  const expected = (defaultStickSpeed * Math.PI) / 180 / 120
+  const expectedRate = (defaultStickSpeed * Math.PI) / 180
   const reference = createOrbit()
   for (let i = 0; i < 240; i++) {
     const last = orbit.view.yaw
@@ -106,7 +123,7 @@ test('a noisy horizontal hold stays level and even under uneven 120 Hz timestamp
     orbit.move(dt, stick(i % 2 ? 0.945 : 1, i % 4 ? -0.065 : 0.03, 1.6), 0, 0, smooth)
     reference.move(dt, { x: 1, y: 0 }, 0, 0, smooth)
     assert.ok(Math.abs(orbit.view.yaw - reference.view.yaw) < 1e-9)
-    if (i > 90) assert.ok(Math.abs(last - orbit.view.yaw - expected) < 0.015 * expected)
+    if (i > 90) assert.ok(Math.abs((last - orbit.view.yaw) / dt - expectedRate) < 1e-8)
     assert.equal(orbit.view.pitch, initialPitch)
   }
   const last = orbit.view.yaw
