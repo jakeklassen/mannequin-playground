@@ -61,6 +61,20 @@ test('full stick holds its speed across refresh rates and ignores mouse sensitiv
   assert.ok(((stopped - orbit.view.yaw) * 180) / Math.PI < 1)
 })
 
+test('a single late frame cannot produce a catch-up turn, but sustained 60 Hz still turns at speed', () => {
+  const orbit = createOrbit()
+  function pan(dt: number) {
+    const last = orbit.view.yaw
+    orbit.move(dt, { x: 1, y: 0 }, 0, 0, smooth)
+    return ((last - orbit.view.yaw) * 180) / Math.PI
+  }
+  for (let i = 0; i < 120; i++) pan(1 / 120)
+  for (const dt of [0.076, 1 / 120, 1 / 60, 1 / 120, 1 / 60]) {
+    assert.ok(Math.abs(pan(dt) - defaultStickSpeed / 120) < 0.001)
+  }
+  assert.ok(Math.abs(pan(1 / 60) - defaultStickSpeed / 60) < 0.001)
+})
+
 test('a noisy horizontal hold stays level and even under uneven 120 Hz timestamps', () => {
   const orbit = createOrbit()
   const expected = (defaultStickSpeed * Math.PI) / 180 / 120

@@ -72,7 +72,8 @@ export function createOrbit() {
   let yaw = 0,
     pitch = initialPitch,
     interval = 0,
-    period = 0
+    period = 0,
+    late = false
   function recenter(angle = 0) {
     turn.reset()
     tilt.reset()
@@ -95,9 +96,15 @@ export function createOrbit() {
       view.pitch = vertical.reset(pitch)
       return
     }
-    // A held stick requests a rate. Average small fluctuations in frame
-    // timestamps, but follow missed frames and refresh changes immediately.
-    if (dt > 0) period = Math.abs(dt - period) > period * 0.4 ? dt : period + (dt - period) * 0.08
+    // Don't turn through an entire stall on the next frame. Keep one normal
+    // step for a late frame, then follow a sustained drop in refresh rate.
+    if (dt > 0) {
+      if (period > 0 && dt > period * 1.4 && !late) late = true
+      else {
+        late = false
+        period = Math.abs(dt - period) > period * 0.4 ? dt : period + (dt - period) * 0.08
+      }
+    }
     const step = dt > 0 ? period : 0
     const radius = Math.hypot(look.x, look.y)
     // Preserve magnitude after straightening the direction. Near the rim
