@@ -1,3 +1,4 @@
+import { createOrbit, type CameraSettings } from './camera.ts'
 import { button, type Pad } from './gamepad.ts'
 export function controls(canvas: HTMLCanvasElement, reset: () => void) {
   const keys = new Set<string>()
@@ -8,7 +9,11 @@ export function controls(canvas: HTMLCanvasElement, reset: () => void) {
     originY = 0
   let jump = false,
     dragging = false
-  const view = { yaw: 0, pitch: 0.27, distance: 5.1 }
+  const { view, move: pan, recenter } = createOrbit()
+  let lastX = 0,
+    lastY = 0,
+    dx = 0,
+    dy = 0
   function down(e: KeyboardEvent) {
     if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return
     if (e.code === 'Space') {
@@ -28,13 +33,14 @@ export function controls(canvas: HTMLCanvasElement, reset: () => void) {
     interact = attack = click = false
     jump = false
     dragging = false
+    dx = dy = 0
   }
   function drag(e: PointerEvent) {
     canvas.setPointerCapture(e.pointerId)
     dragging = true
     click = e.button === 0
-    originX = e.clientX
-    originY = e.clientY
+    lastX = originX = e.clientX
+    lastY = originY = e.clientY
   }
   function upPointer() {
     if (dragging && click) attack = true
@@ -46,8 +52,11 @@ export function controls(canvas: HTMLCanvasElement, reset: () => void) {
   function move(e: PointerEvent) {
     if (dragging) {
       if (Math.hypot(e.clientX - originX, e.clientY - originY) > 5) click = false
-      view.yaw -= e.movementX * 0.005
-      view.pitch += e.movementY * 0.005
+      // Keep fractional CSS pixels and consume pointer travel once per frame.
+      dx += e.clientX - lastX
+      dy += e.clientY - lastY
+      lastX = e.clientX
+      lastY = e.clientY
     }
   }
   function zoom(e: WheelEvent) {
@@ -63,13 +72,11 @@ export function controls(canvas: HTMLCanvasElement, reset: () => void) {
   canvas.addEventListener('wheel', zoom)
   return {
     view,
-    read(dt: number, pad: Pad, heading: number) {
-      if (pad.pressed & button.rightStick) {
-        view.yaw = heading - Math.PI
-        view.pitch = 0.27
-      }
-      view.yaw -= pad.look.x * dt * 3
-      view.pitch = Math.min(1.26, Math.max(-0.08, view.pitch + pad.look.y * dt * 2))
+    recenter,
+    read(dt: number, pad: Pad, heading: number, settings: CameraSettings) {
+      if (pad.pressed & button.rightStick && !pad.leftTrigger) recenter(heading - Math.PI)
+      pan(dt, pad.look, dx, dy, settings)
+      dx = dy = 0
       view.distance = Math.min(10, Math.max(2.6, view.distance + pad.zoom * dt * 5))
       const key = (s: string) => Number(keys.has(s))
       const x = key('KeyD') - key('KeyA') + pad.move.x,

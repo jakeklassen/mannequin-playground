@@ -1,8 +1,8 @@
 import { Suspense, useEffect, useLayoutEffect, useCallback, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber'
-import { Group, Raycaster, Vector3 } from 'three'
+import { type Group } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { hillFloor } from './hills.ts'
+import { createChaseCamera } from './camera.ts'
 import { createPresentation, sceneOptions, stepTime } from './presentation.ts'
 import { FrameProbe, PerformancePanel } from './PerformancePanel.tsx'
 import { createFrameStats } from './frameStats.ts'
@@ -31,6 +31,7 @@ function model() {
   const style = styles.find((s) => s.toLowerCase() === query) ?? 'Trail'
   return {
     stats: createFrameStats(),
+    camera: { smooth: params.get('camera') !== 'direct', sensitivity: 0.75 },
     hills,
     b: spawn(style, hills),
     previousRun: params.get('run') === 'previous',
@@ -111,14 +112,10 @@ function Player({ sim, refresh }: { sim: Simulation; refresh: () => void }) {
   const cam = useMemo(
     () => ({
       display: createPresentation(sim.b),
-      target: new Vector3(),
-      dir: new Vector3(),
-      ray: new Raycaster(),
-      height: sim.b.y,
+      chase: createChaseCamera(),
       reset: sim.reset,
       tick: 0,
       acc: 0,
-      dist: 5,
     }),
     [sim],
   )
@@ -137,14 +134,18 @@ function Player({ sim, refresh }: { sim: Simulation; refresh: () => void }) {
       sim.hint = ''
       cam.display.capture(sim.b)
       cam.acc = 0
-      cam.height = sim.b.y
+      cam.chase.reset()
       cam.reset = sim.reset
-      c.view.yaw = 0
-      c.view.pitch = 0.27
+      c.recenter()
     }
     const b = sim.b
-    const { x, z, trigger, jumpHeld, sprint, walk, strike, use } = c.read(dt, sim.pad, b.yaw)
-    const { yaw, pitch, distance } = c.view
+    const { x, z, trigger, jumpHeld, sprint, walk, strike, use } = c.read(
+      dt,
+      sim.pad,
+      b.yaw,
+      sim.camera,
+    )
+    const { yaw } = c.view
     const scale = movementScale(Math.hypot(x, z), walk, sprint, sim.tune, b.style)
     const sin = Math.sin(yaw),
       cos = Math.cos(yaw)
@@ -170,29 +171,7 @@ function Player({ sim, refresh }: { sim: Simulation; refresh: () => void }) {
     const display = cam.display.sample(b, cam.acc / stepTime)
     if (item.action === 'attack') pose(b, clock.elapsedTime)
     else pose(display, clock.elapsedTime, stepTime - cam.acc)
-    cam.height += (display.y - cam.height) * (1 - Math.exp(-dt * 9))
-    cam.target.set(display.x, Math.max(display.y + 0.45, cam.height + 1.15), display.z)
-    cam.dir.set(sin * Math.cos(pitch), Math.sin(pitch), cos * Math.cos(pitch))
-    cam.ray.set(cam.target, cam.dir)
-    cam.ray.far = distance + 0.22
-    const hit = cam.ray
-      .intersectObjects(obstacles.current, false)
-      .find((h) => h.object.name === 'solid')
-    let limit = hit ? Math.max(0.38, hit.distance - 0.22) : distance
-    if (b.hills) {
-      // Sample the height field along the camera arm instead of raycasting
-      // through every terrain triangle on every frame.
-      const { target, dir } = cam
-      for (let d = 0.4; d <= limit + 0.1; d += 0.1) {
-        if (target.y + d * dir.y < hillFloor(target.x + d * dir.x, target.z + d * dir.z) + 0.14) {
-          limit = Math.max(0.38, d - 0.15)
-          break
-        }
-      }
-    }
-    cam.dist = Math.min(limit, cam.dist + (distance - cam.dist) * (1 - Math.exp(-dt * 8)))
-    camera.position.copy(cam.target).addScaledVector(cam.dir, cam.dist)
-    camera.lookAt(cam.target)
+    cam.chase.follow(camera, display, c.view, dt, sim.camera.smooth, obstacles.current)
     cam.tick += dt
     if (cam.tick > 0.07) {
       cam.tick = 0
@@ -279,6 +258,11 @@ export function App() {
     sim.reset++
     draw((n) => n + 1)
   }, [clip, sim])
+  const toggleCamera = useCallback(() => {
+    if (clip) return
+    sim.camera.smooth = !sim.camera.smooth
+    draw((n) => n + 1)
+  }, [clip, sim])
   const toggleTurn = useCallback(() => {
     if (clip || !sim.quaternius || sim.b.style !== 'Trail') return
     sim.planted = !sim.planted
@@ -297,10 +281,11 @@ export function App() {
       if (e.code === 'KeyT') toggleTurn()
       if (e.code === 'KeyQ') changeGear()
       if (e.code === 'KeyH') changeCourse()
+      if (e.code === 'KeyF') toggleCamera()
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [canCompare, toggleAnimation, toggleTurn, changeGear, changeCourse])
+  }, [canCompare, toggleAnimation, toggleTurn, changeGear, changeCourse, toggleCamera])
   function applyPreset(name: keyof typeof presets) {
     sim.tune = tuningFor(name, sim.b.style)
     select(name)
@@ -339,6 +324,7 @@ export function App() {
         else sim.reset++
       }
       if (pressed & button.leftStick) toggleTurn()
+      if (pressed & button.rightStick && sim.pad.leftTrigger) toggleCamera()
       if (canCompare && pressed & button.leftBumper) toggleAnimation()
       if (pressed & (button.left | button.right)) {
         const i =
@@ -388,17 +374,31 @@ export function App() {
           Mannequin <span>Playground</span>
         </h1>
         {!clip && (
-          <button
-            className="course"
-            onClick={changeCourse}
-            title="Switch course and reset to spawn"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M2 19 9 5l5 10 3-6 5 10ZM6 11l3 1 2-2" />
-            </svg>
-            {sim.hills ? '02 Hills' : '01 Platforms'} ⇄
-            <kbd>{pad ? pad.leftTrigger + ' + ' + pad.view : 'H'}</kbd>
-          </button>
+          <div className="scene-controls">
+            <button
+              className="course"
+              onClick={changeCourse}
+              title="Switch course and reset to spawn"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M2 19 9 5l5 10 3-6 5 10ZM6 11l3 1 2-2" />
+              </svg>
+              {sim.hills ? '02 Hills' : '01 Platforms'} ⇄
+              <kbd>{pad ? pad.leftTrigger + ' + ' + pad.view : 'H'}</kbd>
+            </button>
+            <button
+              className="camera-mode"
+              title="Compare smooth and direct camera response (F)"
+              onClick={toggleCamera}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="2" y="6" width="14" height="12" rx="3" />
+                <path d="m16 10 6-3v10l-6-3" />
+              </svg>
+              {sim.camera.smooth ? 'Smooth' : 'Direct'}
+              <kbd>{pad ? pad.leftTrigger + ' + R3' : 'F'}</kbd>
+            </button>
+          </div>
         )}
         <nav>
           {canCompare && (
@@ -483,7 +483,26 @@ export function App() {
       </header>
       {open && (
         <aside>
-          <strong>Movement</strong>
+          <strong>Camera</strong>
+          <label>
+            Look speed{' '}
+            <output>
+              {sim.camera.smooth ? Math.round(sim.camera.sensitivity * 100) + '%' : 'Direct · 100%'}
+            </output>
+            <input
+              type="range"
+              disabled={!sim.camera.smooth}
+              min={0.3}
+              max={1.3}
+              step={0.05}
+              value={sim.camera.sensitivity}
+              onChange={(e) => {
+                sim.camera.sensitivity = e.target.valueAsNumber
+                refresh()
+              }}
+            />
+          </label>
+          <strong className="movement-title">Movement</strong>
           <div className="choices" aria-label="Locomotion" role="group">
             {styles.map((name) => (
               <button

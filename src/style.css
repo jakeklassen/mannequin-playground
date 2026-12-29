@@ -444,11 +444,19 @@ h1 {
   }
 }
 
-.course {
+.movement-title {
+  display: block;
+  margin-top: 18px;
+}
+.scene-controls {
+  display: flex;
+  gap: 8px;
   position: absolute;
   left: 0;
   top: 54px;
   pointer-events: auto;
+}
+.scene-controls button {
   height: 36px;
   font-size: 13px;
 }
@@ -492,8 +500,23 @@ h1 {
     bottom: 104px;
     gap: 6px;
   }
-  .course {
+  .scene-controls button {
+    font-size: 12px;
+    gap: 4px;
+    padding: 0 6px;
+  }
+  .scene-controls svg {
+    display: none;
+  }
+}
+@media (max-width: 790px) {
+  .scene-controls {
     top: 90px;
+  }
+}
+@media (max-width: 600px) {
+  .perf:not(.perf-stride) {
+    top: 156px;
   }
 }
 .combo {

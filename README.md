@@ -4,6 +4,12 @@
 
 A React Three Fiber playground for testing how a humanoid character moves. Use a controller or keyboard and mouse. Try running across a slope, reversing direction and releasing a sprint. To report feedback, [open an issue](https://github.com/jakeklassen/mannequin-playground/issues/new) with your browser, input device and the movement you tried.
 
+## Camera
+
+[Try Smooth](https://jakeklassen.github.io/mannequin-playground/) or [start in Direct](https://jakeklassen.github.io/mannequin-playground/?camera=direct). Press **F**, click the camera button, or hold the left trigger and click the right stick to switch during play. Compare a stationary pan, then circle the mannequin during a run.
+
+Smooth spreads mouse input across display frames, eases into and out of stick turns, and follows the player with a short delay. **Tuning → Look speed** starts at 75%. Set it to 100% to compare damping at the original turn speed. Direct uses the original speed and immediate response. Both cameras lift above ridges to keep the player visible.
+
 ## Performance
 
 [Open the frame timings](https://jakeklassen.github.io/mannequin-playground/?perf) or press **P**. The FPS readout and frame times cover the last four seconds. P95 is the frame interval that 95% of frames met or beat. Compare it with the worst frame to spot occasional hitches. The graph shows the slowest frame in each time bucket.
@@ -97,25 +103,26 @@ Run `node scripts/turn-study.ts` to compare the presets, or pass one or more loc
 4. Reset, pick up the stick under the orange marker and approach the orange training post ahead on the right. Face it from the white ring and tap attack three times. The sweep, backhand and overhead strike each register once if the stick reaches the pad. Try a single press, a quick triple tap and a swing outside the ring. The hit count is cumulative until reset.
 5. Orbit to a side view to check foot contact, posture, and landing compression. Adjust one slider at a time. Settings last until reload.
 
-| Action                 | Keyboard and mouse         | Standard gamepad                             |
-| ---------------------- | -------------------------- | -------------------------------------------- |
-| Move                   | WASD                       | Left stick, tilt gently to walk              |
-| Walk                   | Hold C                     | 40% Trail or Field, 50% Classic              |
-| Sprint                 | Hold Shift                 | Squeeze RT / R2 for more speed               |
-| Jump                   | Space                      | Bottom face button (A / × / Nintendo B)      |
-| Pick up or drop stick  | E                          | Top face button (Y / △ / Nintendo X)         |
-| Switch animation       | V                          | Left bumper (LB / L1 / Nintendo L)           |
-| Sword and shield       | Q                          | Right face button (B / ○ / Nintendo A)       |
-| Hills or Platforms     | H                          | Hold left trigger and press View / Share / − |
-| Attack with weapon     | J or left click            | Right bumper (RB / R1 / Nintendo R)          |
-| Orbit                  | Drag                       | Right stick                                  |
-| Recenter behind player |                            | Click right stick                            |
-| Zoom                   | Wheel                      | D-pad up/down                                |
-| Change movement style  | Click the style name       | Left face button (X / □ / Nintendo Y)        |
-| Change movement preset | Tuning                     | D-pad left/right                             |
-| Toggle frame timings   | P                          | Click the FPS readout                        |
-| Reset to start         | R                          | View / Share / −                             |
-| Enter or leave Stride  | Click Stride or Playground | Menu / Options / +                           |
+| Action                  | Keyboard and mouse         | Standard gamepad                             |
+| ----------------------- | -------------------------- | -------------------------------------------- |
+| Move                    | WASD                       | Left stick, tilt gently to walk              |
+| Walk                    | Hold C                     | 40% Trail or Field, 50% Classic              |
+| Sprint                  | Hold Shift                 | Squeeze RT / R2 for more speed               |
+| Jump                    | Space                      | Bottom face button (A / × / Nintendo B)      |
+| Pick up or drop stick   | E                          | Top face button (Y / △ / Nintendo X)         |
+| Switch animation        | V                          | Left bumper (LB / L1 / Nintendo L)           |
+| Sword and shield        | Q                          | Right face button (B / ○ / Nintendo A)       |
+| Hills or Platforms      | H                          | Hold left trigger and press View / Share / − |
+| Attack with weapon      | J or left click            | Right bumper (RB / R1 / Nintendo R)          |
+| Orbit                   | Drag                       | Right stick                                  |
+| Smooth or Direct camera | F                          | Hold left trigger and click right stick      |
+| Recenter behind player  |                            | Click right stick                            |
+| Zoom                    | Wheel                      | D-pad up/down                                |
+| Change movement style   | Click the style name       | Left face button (X / □ / Nintendo Y)        |
+| Change movement preset  | Tuning                     | D-pad left/right                             |
+| Toggle frame timings    | P                          | Click the FPS readout                        |
+| Reset to start          | R                          | View / Share / −                             |
+| Enter or leave Stride   | Click Stride or Playground | Menu / Options / +                           |
 
 ## Transfer a humanoid animation
 
