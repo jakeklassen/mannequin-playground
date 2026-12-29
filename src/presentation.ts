@@ -2,6 +2,47 @@ import type { Body } from './locomotion.ts'
 
 export const stepTime = 1 / 120
 
+// Browser callbacks can arrive early and late in pairs even when the display
+// presents at a steady cadence. Track both the period and the difference
+// between elapsed and simulated time, so smoothing cannot accumulate drift.
+export function createFrameClock() {
+  let period = 0,
+    offset = 0,
+    samples = 0
+  return (dt: number) => {
+    if (dt <= 0) return 0
+
+    // Start with a few observations, without assuming a refresh rate.
+    if (samples < 12 && (!period || Math.abs(dt - period) < period * 0.5)) {
+      samples++
+      period += (dt - period) / samples
+      return dt
+    }
+
+    // One missed refresh still advances the player by two intervals.
+    const intervals = Math.max(1, Math.round(dt / period))
+    const error = offset + dt - intervals * period
+    // Real stalls and refresh changes must reach the simulation. Reacquire
+    // the cadence if our estimate is off by more than a fraction of a frame.
+    if (intervals > 3 || Math.abs(error) > Math.min(0.0025, period * 0.3)) {
+      const step = Math.max(0, dt + offset)
+      offset += dt - step
+      samples = 1
+      period = dt
+      return step
+    }
+
+    // Critically damped phase tracking. Trust the period more as it settles.
+    samples = Math.min(128, samples + 1)
+    const gain = 2 / (samples + 1)
+    const correction = gain * (2 - gain) * error
+    const step = intervals * period + correction
+    period += (gain * gain * error) / intervals
+    offset = error - correction
+    return step
+  }
+}
+
 export function sceneOptions(params: URLSearchParams) {
   const animation = params.get('animation')?.toLowerCase()
   return {

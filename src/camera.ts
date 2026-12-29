@@ -77,9 +77,8 @@ export function createOrbit() {
       view.pitch = vertical.reset(pitch)
       return
     }
-    // A held stick requests degrees per second. Use elapsed frame time so
-    // the orbit advances on the same clock as the moving player. Limit only
-    // an isolated stall, and accept a sustained rate change on the next frame.
+    // Limit the turn on an isolated stall. Accept a sustained rate change
+    // on the next frame.
     const step = previousDt > 0 && dt > previousDt * 1.5 ? previousDt : dt
     if (dt > 0) previousDt = dt
     const radius = Math.hypot(look.x, look.y)

@@ -3,7 +3,7 @@ import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber'
 import { type Group } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { createChaseCamera, defaultStickSpeed } from './camera.ts'
-import { createPresentation, sceneOptions, stepTime } from './presentation.ts'
+import { createFrameClock, createPresentation, sceneOptions, stepTime } from './presentation.ts'
 import { FrameProbe, PerformancePanel } from './PerformancePanel.tsx'
 import { createFrameStats } from './frameStats.ts'
 import { createGearPose } from './gear.ts'
@@ -115,6 +115,8 @@ function Player({ sim, refresh }: { sim: Simulation; refresh: () => void }) {
   }, [world, sim.hills])
   const cam = useMemo(
     () => ({
+      frameTime: createFrameClock(),
+      time: 0,
       display: createPresentation(sim.b),
       chase: createChaseCamera(),
       reset: sim.reset,
@@ -128,10 +130,13 @@ function Player({ sim, refresh }: { sim: Simulation; refresh: () => void }) {
     input.current = c
     return () => c.dispose()
   }, [gl, sim])
-  useFrame(({ camera, clock }, delta) => {
+  useFrame(({ camera }, delta) => {
     const c = input.current
     if (!c) return
-    const dt = Math.min(0.08, sim.stats.delta ?? delta)
+    // Keep the HUD on raw timestamps. Give input, animation and movement
+    // the same estimate of the interval between displayed frames.
+    const dt = Math.min(0.08, cam.frameTime(sim.stats.delta ?? delta))
+    cam.time += dt
     if (cam.reset !== sim.reset) {
       sim.b = spawn(sim.b.style, sim.hills)
       Object.assign(item, equipment(item.sword))
@@ -171,11 +176,11 @@ function Player({ sim, refresh }: { sim: Simulation; refresh: () => void }) {
       sim.stats.ticks++
       cam.acc -= stepTime
       // Keep all contact tests on the authoritative simulation timeline.
-      if (item.action === 'attack' && cam.acc >= stepTime) pose(b, clock.elapsedTime - cam.acc)
+      if (item.action === 'attack' && cam.acc >= stepTime) pose(b, cam.time - cam.acc)
     }
     const display = cam.display.sample(b, cam.acc / stepTime)
-    if (item.action === 'attack') pose(b, clock.elapsedTime)
-    else pose(display, clock.elapsedTime, stepTime - cam.acc)
+    if (item.action === 'attack') pose(b, cam.time)
+    else pose(display, cam.time, stepTime - cam.acc)
     cam.chase.follow(camera, display, c.view, dt, sim.camera.smooth, obstacles.current)
     sim.stats.cameraUpdated = true
     cam.tick += dt
