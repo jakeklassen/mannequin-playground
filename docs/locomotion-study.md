@@ -24,7 +24,7 @@ These are approximate comparisons between different rigs. The reference uses the
 
 ## Trail in the playground
 
-[Trail](http://mannequin.localhost:5173/?style=trail) is an original procedural movement style for the mannequin. It uses the measured timing, distances and ranges above as targets. The browser runs entirely from the project rig and code. The timing of each pose, the foot paths, the body lean and the input response are design choices. The table uses Balanced and 240 samples per cycle.
+[Trail](http://mannequin.localhost:5173/?stride=Run&style=trail) is an original procedural movement style for the mannequin. It uses the measured timing, distances and ranges above as targets. The browser runs entirely from the project rig and code. The timing of each pose, the foot paths, the body lean and the input response are design choices. The table uses Balanced and 240 samples per cycle.
 
 | Trail gait |   Cycle |  Travel |     Speed | Hip range | Lower leg span | Forearm span |
 | ---------- | ------: | ------: | --------: | --------: | -------------: | -----------: |
@@ -37,7 +37,7 @@ The run covers about 32% more ground in the same time as Field. With a shorter p
 ### What to judge by feel
 
 1. In the [walk study](http://mannequin.localhost:5173/review/walk.html), compare the wrist, hips and passing foot at matching contacts. Play at normal speed to judge where the weight goes.
-2. In [Pace](http://mannequin.localhost:5173/?stride=Pace), check whether the transition into a run feels too abrupt. Then try the same change live with the stick. Switch to Field for the earlier response.
+2. In [Pace](http://mannequin.localhost:5173/?stride=Pace), check whether the transition into a run feels too abrupt. Then try the same change live with the stick. Switch to Field in the inspector for the earlier study.
 3. In [Turn](http://mannequin.localhost:5173/?stride=Turn), slow playback to 0.25×. Each reversal brakes on one foot, pivots about that ankle and exits on the other. In the live game, try releasing the stick midway or jumping out of the turn. The turn length, steering and weight transfer are authored for this controller.
 4. Approach the first block at both speeds. Balanced keeps the 1.35 m jump for the existing course. The running takeoff now travels farther horizontally. The solver still assumes level ground under both feet.
 

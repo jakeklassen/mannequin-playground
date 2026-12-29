@@ -1,4 +1,5 @@
 import type { Body } from './locomotion.ts'
+import { presets } from './motion.ts'
 
 export const stepTime = 1 / 120
 
@@ -43,11 +44,15 @@ export function createFrameClock() {
   }
 }
 
+export const presetNames = Object.keys(presets) as (keyof typeof presets)[]
+
 export function sceneOptions(params: URLSearchParams) {
-  const animation = params.get('animation')?.toLowerCase()
+  const preset = params.get('preset')?.toLowerCase()
   return {
     hills: params.get('course')?.toLowerCase() !== 'platforms',
-    quaternius: animation ? animation !== 'procedural' : params.get('run') !== 'previous',
+    preset: presetNames.find((name) => name.toLowerCase() === preset) ?? 'Balanced',
+    sword: params.get('gear') === 'sword',
+    smooth: params.get('camera') !== 'direct',
   }
 }
 

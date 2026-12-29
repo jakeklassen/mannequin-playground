@@ -1,51 +1,61 @@
-import { Suspense, useEffect, useLayoutEffect, useCallback, useMemo, useRef, useState } from 'react'
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber'
 import { type Group } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { createChaseCamera, defaultStickSpeed } from './camera.ts'
-import { createFrameClock, createPresentation, sceneOptions, stepTime } from './presentation.ts'
+import {
+  createFrameClock,
+  createPresentation,
+  presetNames,
+  sceneOptions,
+  stepTime,
+} from './presentation.ts'
 import { FrameProbe, PerformancePanel } from './PerformancePanel.tsx'
 import { createFrameStats } from './frameStats.ts'
 import { createGearPose } from './gear.ts'
 import { createSurfacePose } from './surfacePose.ts'
-import { equipment, toggleGear, nearby, actionPose, placeStick, tickPlayer } from './actions.ts'
+import { equipment, toggleGear, nearby, placeStick, tickPlayer } from './actions.ts'
 import { Practice } from './Practice.tsx'
 import { Course } from './Course'
 import { controls } from './input'
 import { button, gamepadReader, connectedPads } from './gamepad.ts'
-import { createRig } from './rig'
+import { dressMannequin } from './mannequin.ts'
 import { createQuaternius } from './quaternius.ts'
-import { nextStyle, styles, pace, type Style } from './gait.ts'
-import { surface, movementScale, spawn, speed, presets, tuningFor } from './motion.ts'
-import { StrideControls, StrideView } from './Stride'
+import { nextStyle, styles, trail } from './gait.ts'
+import { movementScale, spawn, speed, type presets, tuningFor } from './motion.ts'
 import { playback, strideInput, restyle } from './playback.ts'
 
+// Load the procedural rig and retargeting tools only when inspecting clips.
+const StrideView = lazy(() => import('./Stride').then((m) => ({ default: m.StrideView })))
+const StrideControls = lazy(() => import('./Stride').then((m) => ({ default: m.StrideControls })))
+
+const gameplayStyle = 'Trail'
 function model() {
   const readPad = gamepadReader()
-  const params = new URLSearchParams(location.search)
-  const { hills, quaternius } = sceneOptions(params)
-  const query = params.get('style')?.toLowerCase()
-  const preset =
-    presetNames.find((name) => name.toLowerCase() === params.get('preset')?.toLowerCase()) ??
-    'Balanced'
-  const style = styles.find((s) => s.toLowerCase() === query) ?? 'Trail'
+  const { hills, preset, sword, smooth } = sceneOptions(new URLSearchParams(location.search))
   return {
     stats: createFrameStats(),
     camera: {
-      smooth: params.get('camera') !== 'direct',
+      smooth,
       sensitivity: 0.75,
       stickSpeed: defaultStickSpeed,
     },
     hills,
-    b: spawn(style, hills),
-    previousRun: params.get('run') === 'previous',
-    quaternius,
-    planted: params.get('turn') !== 'original',
-    item: equipment(params.get('gear') === 'sword'),
+    b: spawn(gameplayStyle, hills),
+    item: equipment(sword),
     hint: '',
     reset: 0,
     initialPreset: preset,
-    tune: tuningFor(preset, style),
+    tune: tuningFor(preset, gameplayStyle),
     velocity: '0.0',
     state: 'Idle',
     readPad,
@@ -77,7 +87,7 @@ function Player({ sim, refresh }: { sim: Simulation; refresh: () => void }) {
     './mannequin.glb',
     './quaternius-gameplay.glb',
   ])
-  const animate = useMemo(() => createRig(scene, (x, z) => surface(sim.b)(x, z)), [scene, sim])
+  useLayoutEffect(() => dressMannequin(scene), [scene])
   const gear = useMemo(() => createGearPose(scene), [scene])
   const hillside = useMemo(() => createSurfacePose(scene), [scene])
   const library = useMemo(() => createQuaternius(scene, animations), [scene, animations])
@@ -97,12 +107,7 @@ function Player({ sim, refresh }: { sim: Simulation; refresh: () => void }) {
     player.current.rotation.y = b.yaw
     gear.restore()
     hillside.restore()
-    const action = sim.quaternius ? null : actionPose(item, b)
-    if (!sim.quaternius) {
-      library.release()
-      animate(b, time, action, sim.previousRun)
-    }
-    const held = sim.quaternius ? library.pose(b, item, time, lag) : action
+    const held = library.pose(b, item, time, lag)
     hillside.apply(b)
     placeStick(item, b, gear.apply(item, b, held), wrist)
   }
@@ -166,7 +171,6 @@ function Player({ sim, refresh }: { sim: Simulation; refresh: () => void }) {
       x: (x * cos + z * sin) * scale,
       z: (z * cos - x * sin) * scale,
       sprint,
-      planted: sim.quaternius && sim.planted,
     }
     cam.acc += dt
     while (cam.acc >= stepTime) {
@@ -190,9 +194,7 @@ function Player({ sim, refresh }: { sim: Simulation; refresh: () => void }) {
       const hint = [item.held, nearby(item, b), item.stage, item.action, item.hits].join()
       const state =
         item.action === 'attack'
-          ? (sim.quaternius ? ['Cut', 'Return', 'Finisher'] : ['Sweep', 'Backhand', 'Slam'])[
-              item.stage
-            ]
+          ? ['Cut', 'Return', 'Finisher'][item.stage]
           : item.action === 'pickup'
             ? 'Pick up'
             : item.action === 'drop'
@@ -201,9 +203,9 @@ function Player({ sim, refresh }: { sim: Simulation; refresh: () => void }) {
                 ? b.vy > 0
                   ? 'Jump'
                   : 'Fall'
-                : sim.quaternius && library.planting()
+                : library.planting()
                   ? 'Plant'
-                  : sim.quaternius && library.skidding()
+                  : library.skidding()
                     ? 'Skid'
                     : b.transfer?.kind === 'pivot'
                       ? 'Turn'
@@ -213,9 +215,9 @@ function Player({ sim, refresh }: { sim: Simulation; refresh: () => void }) {
                           ? b.transfer?.kind === 'stop'
                             ? 'Stop'
                             : 'Idle'
-                          : v < (b.style === 'Trail' ? 2.8 : 2.3)
+                          : v < 2.8
                             ? 'Walk'
-                            : v < (b.style === 'Trail' ? pace(b.style).run + 0.05 : 4.6)
+                            : v < trail.run + 0.05
                               ? 'Run'
                               : 'Sprint'
       if (sim.velocity !== v.toFixed(1) || sim.state !== state || sim.hint !== hint) {
@@ -239,10 +241,16 @@ const ranges = {
   acceleration: [5, 65],
   braking: [5, 80],
   turning: [3, 35],
-  sprint: [5, 12],
+  sprint: [6, 12],
   jump: [0.5, 2.5],
 } as const
-const presetNames = Object.keys(presets) as (keyof typeof presets)[]
+const descriptions = {
+  Balanced: 'Steady acceleration and controlled stops.',
+  Quick: 'Faster starts and sharper reversals.',
+  Agile: 'Faster sprints, stronger braking and higher jumps.',
+  Heavy: 'Slow starts, longer stops and lower jumps.',
+  Custom: 'Choose a preset to restore its values.',
+}
 export function App() {
   const [sim] = useState(model)
   const [lowDpr, setLowDpr] = useState(
@@ -252,109 +260,78 @@ export function App() {
   const refresh = () => draw((n) => n + 1)
   const [open, setOpen] = useState(false)
   const [clip, inspect] = useState<ReturnType<typeof playback> | null>(() => {
-    const mode = new URLSearchParams(location.search).get('stride')
-    return mode === null ? null : playback(sim.tune, sim.b.style, mode)
+    const params = new URLSearchParams(location.search)
+    if (!params.has('stride')) return null
+    const style =
+      styles.find((s) => s.toLowerCase() === params.get('style')?.toLowerCase()) ?? gameplayStyle
+    const viewer = playback(tuningFor(sim.initialPreset, style), style, params.get('stride'))
+    viewer.previousRun = params.get('run') === 'previous'
+    return viewer
   })
   const [preset, select] = useState<keyof typeof presets | 'Custom'>(sim.initialPreset)
-  const canCompare =
-    !clip || (sim.b.style === 'Trail' && clip.mode !== 'Retarget' && clip.mode !== 'BVH')
+  const procedural = clip && clip.mode !== 'Retarget' && clip.mode !== 'BVH'
   const changeGear = useCallback(() => {
-    if (clip) return
     toggleGear(sim.item)
     draw((n) => n + 1)
-  }, [clip, sim])
+  }, [sim])
   const changeCourse = useCallback(() => {
-    if (clip) return
     sim.hills = !sim.hills
     sim.reset++
     draw((n) => n + 1)
-  }, [clip, sim])
-  const toggleCamera = useCallback(() => {
-    if (clip) return
-    sim.camera.smooth = !sim.camera.smooth
-    draw((n) => n + 1)
-  }, [clip, sim])
-  const toggleTurn = useCallback(() => {
-    if (clip || !sim.quaternius || sim.b.style !== 'Trail') return
-    sim.planted = !sim.planted
-    draw((n) => n + 1)
-  }, [clip, sim])
-  const toggleAnimation = useCallback(() => {
-    if (clip) sim.previousRun = !sim.previousRun
-    else sim.quaternius = !sim.quaternius
-    draw((n) => n + 1)
-  }, [clip, sim])
+  }, [sim])
   useEffect(() => {
-    if (!canCompare) return
     function key(e: KeyboardEvent) {
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return
-      if (e.code === 'KeyV') toggleAnimation()
-      if (e.code === 'KeyT') toggleTurn()
+      if (clip) {
+        if (procedural && clip.style === 'Trail' && e.code === 'KeyV') {
+          clip.previousRun = !clip.previousRun
+          draw((n) => n + 1)
+        }
+        return
+      }
+      if (e.key === 'Escape') setOpen(false)
       if (e.code === 'KeyQ') changeGear()
       if (e.code === 'KeyH') changeCourse()
-      if (e.code === 'KeyF') toggleCamera()
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [canCompare, toggleAnimation, toggleTurn, changeGear, changeCourse, toggleCamera])
+  }, [clip, procedural, changeGear, changeCourse])
+
   function applyPreset(name: keyof typeof presets) {
-    sim.tune = tuningFor(name, sim.b.style)
+    sim.tune = tuningFor(name, gameplayStyle)
     select(name)
-  }
-  function changeStyle(style: Style) {
-    if (style === sim.b.style) return
-    if (preset !== 'Custom') sim.tune = tuningFor(preset, style)
-    else if (style === 'Trail') sim.tune.sprint = Math.max(sim.tune.sprint, 6)
-    sim.b.style = style
-    sim.b.pivot = sim.b.steer = sim.b.drive = 0
-    sim.b.leftPlant = sim.b.rightPlant = 0
-    sim.b.transfer = null
-    sim.b.stanceOffset = 0
-    if (clip) {
-      // Swap the take under the playhead so a paused frame stays paused.
-      restyle(clip, sim.tune, style)
-    }
     refresh()
   }
-  function toggleStride() {
-    setOpen(false)
-    inspect(clip ? null : playback(sim.tune, sim.b.style))
+  function cycleStudy() {
+    if (!clip || !procedural) return
+    const next = nextStyle(clip.style)
+    restyle(clip, preset === 'Custom' ? sim.tune : tuningFor(preset, next), next)
+    refresh()
   }
   function press(pressed: number) {
-    if (pressed & button.west && clip?.mode !== 'Retarget' && clip?.mode !== 'BVH')
-      changeStyle(nextStyle(sim.b.style))
-    if (pressed & button.menu || (clip && pressed & button.east)) {
-      toggleStride()
-    } else if (clip) {
+    if (clip) {
+      if (pressed & (button.menu | button.east)) return inspect(null)
+      if (pressed & button.west) return cycleStudy()
       strideInput(clip, pressed)
       refresh()
-    } else {
-      if (pressed & button.east) changeGear()
-      if (pressed & button.view) {
-        if (sim.pad.leftTrigger) changeCourse()
-        else sim.reset++
-      }
-      if (pressed & button.leftStick) toggleTurn()
-      if (pressed & button.rightStick && sim.pad.leftTrigger) toggleCamera()
-      if (canCompare && pressed & button.leftBumper) toggleAnimation()
-      if (pressed & (button.left | button.right)) {
-        const i =
-          preset === 'Custom' ? 0 : presetNames.indexOf(preset) + (pressed & button.right ? 1 : -1)
-        applyPreset(presetNames[(i + presetNames.length) % presetNames.length])
-      }
+      return
+    }
+    if (pressed & button.menu) return setOpen(!open)
+    if (pressed & button.east) changeGear()
+    if (pressed & button.view) {
+      if (sim.pad.leftTrigger) changeCourse()
+      else sim.reset++
+    }
+    if (open && pressed & (button.left | button.right)) {
+      const i =
+        preset === 'Custom' ? 0 : presetNames.indexOf(preset) + (pressed & button.right ? 1 : -1)
+      applyPreset(presetNames[(i + presetNames.length) % presetNames.length])
     }
   }
   const pad = sim.pad.labels
   const item = sim.item
   const keys = pad
-    ? [
-        'LS Move',
-        'RS Look',
-        pad.trigger + ' Sprint',
-        pad.south + ' Jump',
-        'R3 Center',
-        pad.view + ' Reset',
-      ]
+    ? ['LS Move', 'RS Look', pad.trigger + ' Sprint', pad.south + ' Jump', 'R3 Center']
     : ['WASD Move', 'Drag Orbit', 'C Walk', 'Shift Sprint', 'Space Jump']
   return (
     <>
@@ -367,7 +344,7 @@ export function App() {
         <PadInput sim={sim} refresh={refresh} press={press} />
         <Suspense fallback={null}>
           {clip ? (
-            <StrideView clip={clip} previousRun={sim.previousRun} />
+            <StrideView clip={clip} />
           ) : (
             <>
               <Course rolling={sim.hills} />
@@ -376,132 +353,152 @@ export function App() {
           )}
         </Suspense>
       </Canvas>
-      <PerformancePanel stats={sim.stats} lowDpr={lowDpr} setLowDpr={setLowDpr} stride={!!clip} />
       <header>
-        <h1>
-          <i />
-          <i />
-          <i />
-          Mannequin <span>Playground</span>
-          <code aria-label={'Build ' + import.meta.env.VITE_BUILD_ID}>
-            {import.meta.env.VITE_BUILD_ID}
-          </code>
-        </h1>
-        {!clip && (
-          <div className="scene-controls">
-            <button
-              className="course"
-              onClick={changeCourse}
-              title="Switch course and reset to spawn"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M2 19 9 5l5 10 3-6 5 10ZM6 11l3 1 2-2" />
-              </svg>
-              {sim.hills ? '02 Hills' : '01 Platforms'} ⇄
-              <kbd>{pad ? pad.leftTrigger + ' + ' + pad.view : 'H'}</kbd>
-            </button>
-            <button
-              className="camera-mode"
-              title="Compare smooth and direct camera response (F)"
-              onClick={toggleCamera}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <rect x="2" y="6" width="14" height="12" rx="3" />
-                <path d="m16 10 6-3v10l-6-3" />
-              </svg>
-              {sim.camera.smooth ? 'Smooth' : 'Direct'}
-              <kbd>{pad ? pad.leftTrigger + ' + R3' : 'F'}</kbd>
-            </button>
-          </div>
-        )}
+        <div className="identity">
+          <h1>
+            <i />
+            <i />
+            <i />
+            Mannequin <span>Playground</span>
+            <code aria-label={'Build ' + import.meta.env.VITE_BUILD_ID}>
+              {import.meta.env.VITE_BUILD_ID}
+            </code>
+          </h1>
+          <PerformancePanel
+            stats={sim.stats}
+            lowDpr={lowDpr}
+            setLowDpr={setLowDpr}
+            stride={!!clip}
+          />
+        </div>
         <nav>
-          {canCompare && (
-            <button
-              title={
-                clip
-                  ? 'Compare Trail runs at the same frame (V)'
-                  : 'Switch animation between Quaternius and procedural (V)'
-              }
-              onClick={toggleAnimation}
-            >
-              <kbd>{pad && !clip ? pad.bumpers.split('/')[0] : 'V'}</kbd>
-              {clip
-                ? sim.previousRun
-                  ? 'Previous run'
-                  : 'New run'
-                : sim.quaternius
-                  ? 'Quaternius'
-                  : sim.previousRun && sim.b.style === 'Trail'
-                    ? 'Previous run'
-                    : 'Procedural'}
-            </button>
-          )}
-          {clip && clip.mode !== 'Retarget' && clip.mode !== 'BVH' && (
-            <button
-              onClick={() => changeStyle(nextStyle(sim.b.style))}
-              title="Cycle Trail, Field and Classic at the current frame"
-            >
-              {pad && <kbd>{pad.west}</kbd>}
-              {sim.b.style}
-              {sim.tune.quick && sim.b.style === 'Trail' ? ' · Quick' : ''} ⇄
-            </button>
-          )}
-          {!clip && (
-            <div
-              className={'controller' + (pad ? ' connected' : '')}
-              role="status"
-              title={
-                pad
-                  ? 'D-pad left/right changes presets. Up/down zooms.'
-                  : sim.pad.unmapped
-                    ? 'Switch the controller to standard or XInput mode.'
-                    : 'Connect your controller to the computer running the browser.'
-              }
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M7 5h10c2 0 3 2 4 6l1 6c.4 3-2 4-4 2l-3-3H9l-3 3c-2 2-4.4 1-4-2l1-6c1-4 2-6 4-6Z" />
-                <path d="M6 10h4M8 8v4m7-1h.2m2-2h.2" />
-              </svg>
-              {pad
-                ? '← ' + preset + ' →'
-                : sim.pad.unmapped
-                  ? 'Unmapped gamepad'
-                  : 'Press a gamepad button'}
-            </div>
-          )}
           {clip ? (
-            <button onClick={() => inspect(null)}>← Playground</button>
+            <>
+              {procedural && clip.style === 'Trail' && (
+                <button
+                  onClick={() => {
+                    clip.previousRun = !clip.previousRun
+                    refresh()
+                  }}
+                  title="Compare procedural runs (V)"
+                >
+                  <kbd>V</kbd>
+                  {clip.previousRun ? 'Previous run' : 'New run'}
+                </button>
+              )}
+              {procedural && (
+                <button onClick={cycleStudy} title="Compare older procedural movement studies">
+                  {pad && <kbd>{pad.west}</kbd>}Procedural · {clip.style} ⇄
+                </button>
+              )}
+              <button onClick={() => inspect(null)}>← Playground</button>
+            </>
           ) : (
             <>
-              <button onClick={toggleStride}>{pad && <kbd>{pad.menu}</kbd>}Stride</button>
+              <button
+                className="course"
+                onClick={changeCourse}
+                title={
+                  'Switch to ' +
+                  (sim.hills ? 'Platforms' : 'Hills') +
+                  ' (' +
+                  (pad ? pad.leftTrigger + ' + ' + pad.view : 'H') +
+                  ')'
+                }
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  {sim.hills ? (
+                    <path d="M2 19 9 5l5 10 3-6 5 10ZM6 11l3 1 2-2" />
+                  ) : (
+                    <path d="M2 19v-6h7V8h7V4h6v15Z" />
+                  )}
+                </svg>
+                {sim.hills ? 'Hills' : 'Platforms'}
+                <svg className="swap" viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M3 7h14l-3-3M17 13H3l3 3" />
+                </svg>
+              </button>
               <button
                 onClick={() => sim.reset++}
-                title="Reset position (R)"
+                title={'Reset position (' + (pad?.view ?? 'R') + ')'}
                 aria-label="Reset position"
               >
                 <svg viewBox="0 0 24 24">
                   <path d="M4 5v6h6M4 11a8 8 0 1 1 1 6" />
                 </svg>
               </button>
-              <button aria-expanded={open} onClick={() => setOpen(!open)}>
+              <button
+                aria-expanded={open}
+                aria-controls="tuning"
+                title={pad ? 'Tuning (' + pad.menu + ')' : 'Tuning'}
+                onClick={() => setOpen(!open)}
+              >
                 <svg viewBox="0 0 24 24">
                   <path d="M3 7h5m4 0h9M3 17h10m4 0h4" />
                   <circle cx="10" cy="7" r="2" />
                   <circle cx="15" cy="17" r="2" />
                 </svg>
-                Tuning
+                Tuning {pad && <kbd>{pad.menu}</kbd>}
               </button>
             </>
           )}
         </nav>
       </header>
       {open && (
-        <aside>
+        <aside id="tuning" aria-label="Tuning">
+          <strong>Movement</strong>
+          {pad && <output>← → Preset</output>}
+          <div className="choices presets" role="group" aria-label="Movement preset">
+            {presetNames.map((name) => (
+              <button key={name} aria-pressed={preset === name} onClick={() => applyPreset(name)}>
+                {name}
+              </button>
+            ))}
+          </div>
+          <p>{descriptions[preset]}</p>
+          <details>
+            <summary>Fine-tune movement</summary>
+            {(Object.keys(ranges) as (keyof typeof ranges)[]).map((k) => (
+              <label key={k}>
+                {k}{' '}
+                <output>
+                  {sim.tune[k]}{' '}
+                  {k === 'jump' ? 'm' : k === 'sprint' ? 'm/s' : k === 'turning' ? 's⁻¹' : 'm/s²'}
+                </output>
+                <input
+                  type="range"
+                  min={ranges[k][0]}
+                  max={ranges[k][1]}
+                  step={k === 'jump' ? 0.05 : k === 'sprint' ? 0.1 : 1}
+                  value={sim.tune[k]}
+                  onChange={(e) => {
+                    sim.tune[k] = e.target.valueAsNumber
+                    select('Custom')
+                    refresh()
+                  }}
+                />
+              </label>
+            ))}
+          </details>
           <strong>Camera</strong>
+          <div className="choices" role="group" aria-label="Camera response">
+            {['Smooth', 'Direct'].map((name) => (
+              <button
+                key={name}
+                aria-pressed={sim.camera.smooth === (name === 'Smooth')}
+                onClick={() => {
+                  sim.camera.smooth = name === 'Smooth'
+                  refresh()
+                }}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
           <label>
             Mouse speed{' '}
             <output>
-              {sim.camera.smooth ? Math.round(sim.camera.sensitivity * 100) + '%' : 'Direct · 100%'}
+              {sim.camera.smooth ? Math.round(sim.camera.sensitivity * 100) + '%' : '100%'}
             </output>
             <input
               type="range"
@@ -518,7 +515,7 @@ export function App() {
           </label>
           <label>
             Stick speed{' '}
-            <output>{sim.camera.smooth ? sim.camera.stickSpeed + '°/s' : 'Direct · 172°/s'}</output>
+            <output>{sim.camera.smooth ? sim.camera.stickSpeed + '°/s' : '172°/s'}</output>
             <input
               type="range"
               disabled={!sim.camera.smooth}
@@ -532,112 +529,72 @@ export function App() {
               }}
             />
           </label>
-          <strong className="movement-title">Movement</strong>
-          <div className="choices" aria-label="Locomotion" role="group">
-            {styles.map((name) => (
-              <button
-                key={name}
-                aria-pressed={sim.b.style === name}
-                onClick={() => changeStyle(name)}
-              >
-                {pad && name === sim.b.style && <kbd>{pad.west}</kbd>}
-                {name}
-              </button>
-            ))}
-          </div>
-          <div className="choices presets" role="group" aria-label="Movement preset">
-            {presetNames.map((name) => (
-              <button key={name} aria-pressed={preset === name} onClick={() => applyPreset(name)}>
-                {name}
-              </button>
-            ))}
-          </div>
-          {(Object.keys(ranges) as (keyof typeof ranges)[]).map((k) => (
-            <label key={k}>
-              {k}{' '}
-              <output>
-                {sim.tune[k]}{' '}
-                {k === 'jump' ? 'm' : k === 'sprint' ? 'm/s' : k === 'turning' ? 's⁻¹' : 'm/s²'}
-              </output>
-              <input
-                type="range"
-                min={k === 'sprint' && sim.b.style === 'Trail' ? 6 : ranges[k][0]}
-                max={ranges[k][1]}
-                step={k === 'jump' ? 0.05 : k === 'sprint' ? 0.1 : 1}
-                value={sim.tune[k]}
-                onChange={(e) => {
-                  sim.tune[k] = e.target.valueAsNumber
-                  select('Custom')
-                  refresh()
-                }}
-              />
-            </label>
-          ))}
+          <button
+            className="viewer-link"
+            onClick={() => {
+              setOpen(false)
+              inspect(playback(sim.tune, gameplayStyle, 'Retarget'))
+            }}
+          >
+            Animation tools <span aria-hidden="true">→</span>
+          </button>
         </aside>
       )}
       {clip ? (
-        <StrideControls onMode={refresh} clip={clip} close={toggleStride} pad={sim.pad} />
+        <Suspense fallback={null}>
+          <StrideControls onMode={refresh} clip={clip} close={() => inspect(null)} pad={sim.pad} />
+        </Suspense>
       ) : (
         <footer>
-          <div className="equipment">
-            <button
-              onClick={changeGear}
-              aria-pressed={item.sword}
-              title="Toggle sword and shield"
-              disabled={item.action !== 'idle'}
-            >
-              <kbd>{pad?.east ?? 'Q'}</kbd>Sword + shield
-            </button>
-            {item.held && (
-              <>
-                <span>
-                  <kbd>{pad?.attack ?? 'J'}</kbd> Attack
-                </span>
-                <span className="combo" aria-label="Combo progress">
-                  {[0, 1, 2].map((n) => (
-                    <span
-                      key={n}
-                      className={item.action === 'attack' && n <= item.stage ? 'on' : ''}
-                    />
-                  ))}
-                </span>
-              </>
-            )}
-            {!item.sword && (item.held || nearby(item, sim.b) || item.action !== 'idle') && (
-              <span>
-                <kbd>{pad?.north ?? 'E'}</kbd> {item.held ? 'Drop' : 'Pick up stick'}
-              </span>
-            )}
-            {item.hits > 0 && (
-              <span className="hits">
-                {item.hits} {item.hits === 1 ? 'hit' : 'hits'}
-              </span>
-            )}
-          </div>
           <div className="meter">
-            <b>{sim.velocity}</b> m/s <em>{sim.state}</em>
-            {sim.quaternius && sim.b.style === 'Trail' && (
+            <div className="speed">
+              <b>{sim.velocity}</b> m/s <em>{sim.state}</em>
+            </div>
+            <div className="equipment">
               <button
-                className="compare"
-                onClick={toggleTurn}
-                title="Compare planted and original turns"
-                aria-pressed={sim.planted}
+                onClick={changeGear}
+                aria-pressed={item.sword}
+                title="Toggle sword and shield"
+                disabled={item.action !== 'idle'}
               >
-                <kbd>{pad ? 'L3' : 'T'}</kbd>
-                {sim.planted ? 'Planted turn' : 'Original turn'}
+                <kbd>{pad?.east ?? 'Q'}</kbd>Sword + shield
               </button>
-            )}
-            <button
-              className="compare"
-              title="Cycle Trail, Field and Classic controller settings"
-              onClick={() => changeStyle(nextStyle(sim.b.style))}
-            >
-              {pad && <kbd>{pad.west}</kbd>}
-              {sim.b.style}
-              {sim.quaternius ? ' physics' : ''} ⇄
-            </button>
+              {item.held && (
+                <>
+                  <span>
+                    <kbd>{pad?.attack ?? 'J'}</kbd> Attack
+                  </span>
+                  <span className="combo" aria-label="Combo progress">
+                    {[0, 1, 2].map((n) => (
+                      <span
+                        key={n}
+                        className={item.action === 'attack' && n <= item.stage ? 'on' : ''}
+                      />
+                    ))}
+                  </span>
+                </>
+              )}
+              {!item.sword && (item.held || nearby(item, sim.b) || item.action !== 'idle') && (
+                <span>
+                  <kbd>{pad?.north ?? 'E'}</kbd> {item.held ? 'Drop' : 'Pick up stick'}
+                </span>
+              )}
+              {item.hits > 0 && (
+                <span className="hits">
+                  {item.hits} {item.hits === 1 ? 'hit' : 'hits'}
+                </span>
+              )}
+            </div>
           </div>
           <div className="keys">
+            {pad ? (
+              <svg viewBox="0 0 24 24" role="img" aria-label="Controller connected">
+                <path d="M7 5h10c2 0 3 2 4 6l1 6c.4 3-2 4-4 2l-3-3H9l-3 3c-2 2-4 1-4-2l1-6c1-4 2-6 4-6Z" />
+                <path d="M6 10h4M8 8v4m7-1h.2m2-2h.2" />
+              </svg>
+            ) : (
+              sim.pad.unmapped && <span>Unmapped gamepad</span>
+            )}
             {keys.map((k) => (
               <span key={k}>
                 <kbd>{k.split(' ')[0]}</kbd> {k.split(' ')[1]}

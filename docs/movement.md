@@ -19,7 +19,7 @@ The source is Nintendo's [World page](https://www.nintendo.com/jp/zelda/botw/wor
 | [Burst of speed, 87.94–89.4 s](https://www.nintendo.com/jp/zelda/botw/assets/movie/run.mp4#t=87.94,89.4) | Lower posture and faster arm action.                                                                                        | Shorten cycle time as speed rises and lean farther forward. Keep the stride phase through speed changes.                                         |
 | [Jump, 80.3–81 s](https://www.nintendo.com/jp/zelda/botw/assets/movie/live.mp4#t=80.3,81)                | A knee and the opposite arm lead before the arms open. The shot goes into a glide.                                          | Pick the passing leg at launch, open the arms, extend for the ground and compress after impact.                                                  |
 
-The 0.53 s stride is an estimate from two cycles in one shot. At the playground's chosen 4.2 m/s, that gives a same-foot distance of 2.24 m. Speeds, sprint timing, jump height, landing and braking are design choices. The footage doesn't establish those values.
+The 0.53 s stride is an estimate from two cycles in one shot. At the earlier Field run speed of 4.2 m/s, that gives a same-foot distance of 2.24 m. Speeds, sprint timing, jump height, landing and braking are design choices. The footage doesn't establish those values.
 
 ## Local motion sources
 
@@ -30,7 +30,7 @@ The 0.53 s stride is an estimate from two cycles in one shot. At the playground'
 | [HY-Motion](https://github.com/Tencent-Hunyuan/HY-Motion-1.0/blob/master/README.md) | Alternative text-to-motion generator.                                                                                                                                         | The Lite model lists a 24 GB minimum, leaving little headroom on a 24 GB device.                                |
 | [AI4AnimationPy](https://github.com/facebookresearch/ai4animationpy)                | Study its stylized biped controller and how it responds to input.                                                                                                             | The project lists CC BY-NC 4.0. Keep it separate from a library intended for commercial use.                    |
 
-I would use Kimodo for candidate transitions and capture a specific performance in FlowHMR when the prompt misses the intended weight or style. Keep inference offline. Only promote a take to the game once the first plant, last plant and velocity match the input sequence. Trim and clean the selected segment in Blender, record incoming speed, outgoing speed and support foot, and verify both left and right entries. The current game still runs procedurally. The BVH path is for comparison only.
+I would use Kimodo for candidate transitions and capture a specific performance in FlowHMR when the prompt misses the intended weight or style. Keep inference offline. Only promote a take to the game once the first plant, last plant and velocity match the input sequence. Trim and clean the selected segment in Blender, record incoming speed, outgoing speed and support foot, and verify both left and right entries. Live play uses the Quaternius library. The procedural studies remain in the inspector. The BVH path is for comparison only.
 
 ## First Kimodo trial in WSL
 

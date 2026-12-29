@@ -19,11 +19,11 @@ mixer.clipAction(clip).play()
 mixer.update(deltaSeconds)
 ```
 
-The saved clip includes movement across the scene. A locomotion controller that also moves the character must separate that travel before blending or looping. Retarget is an inspection mode. The live scene can use either procedural animation or the baked Quaternius library with the Trail, Field and Classic controllers.
+The saved clip includes movement across the scene. A locomotion controller that also moves the character must separate that travel before blending or looping. Retarget is an inspection mode. Live play uses the baked Quaternius library. The procedural comparisons are available in the inspector.
 
 ## Live Quaternius comparison
 
-[Play with Quaternius](http://mannequin.localhost:5173/?animation=quaternius&preset=quick). Press V or the left bumper to change animation on the same mannequin. The previous procedural comparison stays available in Stride. Unmodified source loops can be inspected in Retarget.
+[Play with Quaternius](http://mannequin.localhost:5173/). Open Tuning → Animation tools to inspect clips. Unmodified source loops can be inspected in Retarget.
 
 - [Universal Animation Library 1](https://quaternius.com/packs/universalanimationlibrary.html) provides 13 clips for idle, walking, jogging, leaning left and right, sprint and its entry and exit, the standard jump and landing, kneeling pickup, and sword stance.
 - [Universal Animation Library 2 Standard](https://quaternius.itch.io/universal-animation-library-2) provides eight clips. The three NinjaJump takes add knee tuck to faster jumps. Ledge falls use the regular airborne loop. The regular sword combo has three distinct hits and two optional recoveries. The last hit recovers within its own clip.

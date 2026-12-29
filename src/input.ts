@@ -75,7 +75,7 @@ export function controls(canvas: HTMLCanvasElement, reset: () => void) {
     view,
     recenter,
     read(dt: number, pad: Pad, heading: number, settings: CameraSettings) {
-      if (pad.pressed & button.rightStick && !pad.leftTrigger) recenter(heading - Math.PI)
+      if (pad.pressed & button.rightStick) recenter(heading - Math.PI)
       pan(dt, pad.look, dx, dy, settings)
       dx = dy = 0
       view.distance = Math.min(10, Math.max(2.6, view.distance + pad.zoom * dt * 5))

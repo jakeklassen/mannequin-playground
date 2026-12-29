@@ -1,12 +1,5 @@
-import {
-  Bone,
-  Euler,
-  MathUtils,
-  Mesh,
-  MeshStandardMaterial,
-  Quaternion,
-  type Object3D,
-} from 'three'
+import { Bone, Euler, MathUtils, Mesh, Quaternion, type Object3D } from 'three'
+import { dressMannequin } from './mannequin.ts'
 import { gravityFor, speed, type Body, type Ground } from './locomotion.ts'
 import type { ActionPose } from './actions.ts'
 import { groundFoot } from './footwork.ts'
@@ -32,17 +25,8 @@ function walkArm(t: number) {
   ])
 }
 
-const suit = new MeshStandardMaterial({ color: '#243448', roughness: 0.75 })
-const shell = new MeshStandardMaterial({ color: '#ff571d', roughness: 0.53 })
-const light = new MeshStandardMaterial({ color: '#f4f7f7' })
 export function createRig(scene: Object3D, ground: Ground = () => 0) {
-  scene.traverse((o) => {
-    if (o instanceof Mesh) {
-      o.castShadow = true
-      o.frustumCulled = false
-      o.material = o.name === 'Torso' ? shell : /Head|Upper_Arm/.test(o.name) ? light : suit
-    }
-  })
+  dressMannequin(scene)
   const joint = (name: string) => scene.getObjectByName('QuickRigCharacter_' + name) as Bone
   const hips = joint('Hips'),
     spine = joint('Spine'),

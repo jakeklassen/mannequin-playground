@@ -5,15 +5,21 @@ import { createOrbit, defaultStickSpeed } from './camera.ts'
 import { spawn } from './locomotion.ts'
 import { createFrameStats } from './frameStats.ts'
 
-test('start on Hills with Quaternius, preserving explicit and legacy comparison links', () => {
+test('play starts unarmed on Hills with Balanced movement and the smooth camera', () => {
   const options = (query: string) => sceneOptions(new URLSearchParams(query))
-  assert.deepEqual(options(''), { hills: true, quaternius: true })
-  assert.deepEqual(options('course=platforms&animation=procedural'), {
+  const defaults = { hills: true, preset: 'Balanced', sword: false, smooth: true }
+  assert.deepEqual(options(''), defaults)
+  assert.deepEqual(
+    options('animation=procedural&run=previous&style=classic&turn=original'),
+    defaults,
+  )
+  assert.deepEqual(options('preset=unknown'), defaults)
+  assert.deepEqual(options('course=platforms&preset=quick&camera=direct&gear=sword'), {
     hills: false,
-    quaternius: false,
+    preset: 'Quick',
+    sword: true,
+    smooth: false,
   })
-  assert.equal(options('run=previous').quaternius, false)
-  assert.equal(options('run=previous&animation=quaternius').quaternius, true)
 })
 test('the camera and gait advance smoothly at non-integral display rates without changing physics', () => {
   for (const hz of [60, 90, 120, 144, 165]) {

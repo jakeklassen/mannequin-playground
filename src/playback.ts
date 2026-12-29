@@ -33,6 +33,7 @@ export function playback(tune: Tuning, style: Style = 'Field', initial?: string 
   return {
     speeds: { Walk: pace(style).walk, Run: pace(style).run, Sprint: tune.sprint },
     style,
+    previousRun: false,
     takes: {
       Jump: recordJump(tune, style),
       Launch: recordLaunch(tune, style),

@@ -2,7 +2,7 @@ import { Group, LoadingManager, SkeletonHelper, Vector3, type Object3D, type Mes
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { retarget, playOnce } from './retarget.ts'
-import { createRig } from './rig.ts'
+import { dressMannequin } from './mannequin.ts'
 
 export type Model = { label: string; asset: GLTF }
 export async function readModel(input: File | string, label: string): Promise<Model> {
@@ -23,7 +23,7 @@ export async function readModel(input: File | string, label: string): Promise<Mo
     throw Error('Use a GLB with embedded textures and buffers.')
   })
   const asset = await new GLTFLoader(manager).parseAsync(bytes, '')
-  if (input === './mannequin.glb') createRig(asset.scene)
+  if (input === './mannequin.glb') dressMannequin(asset.scene)
   return { label, asset }
 }
 

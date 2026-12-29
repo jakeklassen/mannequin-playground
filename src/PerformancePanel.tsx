@@ -75,7 +75,7 @@ export function PerformancePanel({ stats, lowDpr, setLowDpr, stride }: PanelProp
   }, [stats, expanded])
   const ms = (v?: number) => (v === undefined ? '—' : v.toFixed(1) + ' ms')
   return (
-    <section className={'perf' + (stride ? ' perf-stride' : '')} aria-label="Performance">
+    <section className="perf" aria-label="Performance">
       <button
         className="perf-toggle"
         aria-expanded={expanded}
@@ -86,17 +86,12 @@ export function PerformancePanel({ stats, lowDpr, setLowDpr, stride }: PanelProp
         <svg viewBox="0 0 20 16" aria-hidden="true">
           <path d="M1 9h4l3-7 4 12 3-7 2 2h2" />
         </svg>
-        <b>
-          {expanded ? 'Render ' : ''}
-          {data?.fps ?? '—'} FPS
-        </b>
-        <span>{ms(data?.mean)}</span>
-        <kbd>P</kbd>
+        <b>{data?.fps ?? '—'} FPS</b>
       </button>
       {expanded && (
         <div className="perf-detail">
           <div className="perf-caption">
-            Frame time <span>Last 4 s</span>
+            Frame time <span>{ms(data?.mean)} avg · Last 4 s</span>
           </div>
           <svg
             className="perf-chart"

@@ -20,7 +20,7 @@ import {
   type Playback,
 } from './playback.ts'
 
-export function StrideView({ clip, previousRun }: { clip: Playback; previousRun: boolean }) {
+export function StrideView({ clip }: { clip: Playback }) {
   const { scene } = useLoader(GLTFLoader, './mannequin.glb')
   const rig = useMemo(
     () => createRig(scene, (x, z) => (clip.mode === 'Drop' ? floorAt(x, z) : 0)),
@@ -83,7 +83,7 @@ export function StrideView({ clip, previousRun }: { clip: Playback; previousRun:
       const take = clip.takes[mode]
       const index = Math.min(take.length - 1, Math.floor(cycle * take.length + 1e-8))
       const state = take[index]
-      rig(state, cycle * duration(clip), null, previousRun)
+      rig(state, cycle * duration(clip), null, clip.previousRun)
       runner.current.position.y = state.y
       runner.current.rotation.y = state.yaw
       const distance = take[take.length - 1].z - (take[0].z - take[0].vz / tickRate)
@@ -106,7 +106,7 @@ export function StrideView({ clip, previousRun }: { clip: Playback; previousRun:
       body.phase = cycle * tau
       body.vz = v
       body.gait = 1
-      rig(body, cycle, null, previousRun)
+      rig(body, cycle, null, clip.previousRun)
       runner.current.position.y = 0
       belt.current.position.z = -((clip.turns * strideLength(v, clip.style)) % 0.5)
     }
@@ -277,20 +277,25 @@ export function StrideControls({
         </div>
       )}
       <div className="transport">
-        <div className="gaits">
-          {available(clip).map((mode) => (
-            <button
-              key={mode}
-              aria-pressed={mode === clip.mode}
-              onClick={() => {
-                choose(clip, mode)
-                onMode()
-              }}
-            >
-              {mode}
-            </button>
-          ))}
-        </div>
+        <select
+          aria-label="Animation preview"
+          value={clip.mode}
+          onChange={(event) => {
+            const mode = available(clip).find((name) => name === event.target.value)
+            if (mode) {
+              choose(clip, mode)
+              onMode()
+            }
+          }}
+        >
+          <option>Retarget</option>
+          {clip.source && <option>BVH</option>}
+          <optgroup label="Procedural studies">
+            {available(clip).map((mode) =>
+              mode === 'Retarget' || mode === 'BVH' ? null : <option key={mode}>{mode}</option>,
+            )}
+          </optgroup>
+        </select>
         <output title={clip.mode === 'BVH' ? filename : 'Clip duration'}>
           {clip.mode === 'Stop' && '40% stick · '}
           {clip.mode === 'Turn' && 'Reversals · '}

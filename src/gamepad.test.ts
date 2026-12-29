@@ -118,7 +118,7 @@ test('pickup and attack use distinct presses and device-specific prompts', () =>
   }
 })
 
-test('left stick click compares the turn once without interrupting movement', () => {
+test('left stick click reports one press without interrupting movement', () => {
   const pad = gamepad(),
     read = gamepadReader()
   pad.axes[0] = -1
