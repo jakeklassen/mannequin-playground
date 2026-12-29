@@ -497,7 +497,7 @@ test('sword and shield stow on a sustained sprint and draw on slowdown or attack
   }
   assert.equal(item.stow, 0)
 })
-test('the hilt clears the shoulder, slides down the sheath and releases without a wrist jump', async () => {
+test('the hilt clears the shoulder, slides down the back and releases without a wrist jump', async () => {
   for (const phase of [0, 8, 24, 40]) {
     const { item, b, tick, wrist, bone } = await game()
     Object.assign(b, { yaw: 0, z: -5 })

@@ -23,7 +23,6 @@ export const equipment = (held = false) => ({
   y: 0,
   z: 1.85,
   yaw: 1.725,
-  sheath: 0,
   action: 'idle' as 'idle' | 'pickup' | 'drop' | 'attack',
   elapsed: 0,
   attack: false,
@@ -329,7 +328,6 @@ export function placeWeapon(a: Equipment, b: Body, pose: WeaponPose | null, wris
   a.lastGrip.copy(a.grip)
   a.lastEdge.copy(a.direction)
   const grip = pose?.grip ?? 0
-  a.sheath = grip
   wrist.localToWorld(a.grip.copy(handGrip))
   wrist.getWorldQuaternion(a.swordRotation).multiply(hilt)
   if (grip < 1) restEquipment(a, b, grip)

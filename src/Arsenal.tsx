@@ -85,40 +85,6 @@ export function Sword() {
     </>
   )
 }
-// The outer side stays open above the toe so the sword can enter from
-// over the shoulder without requiring an arm as long as the blade.
-export function Scabbard() {
-  return (
-    <>
-      <mesh castShadow position={[0, 0.45, 0.036]}>
-        <boxGeometry args={[0.122, 0.53, 0.028]} />
-        <meshStandardMaterial color={leather} />
-      </mesh>
-      {[-1, 1].map((side) => (
-        <mesh key={side} castShadow position={[side * 0.063, 0.45, 0.014]}>
-          <boxGeometry args={[0.014, 0.52, 0.063]} />
-          <meshStandardMaterial color={iron} />
-        </mesh>
-      ))}
-      <mesh castShadow position-y={0.83} scale-z={0.63}>
-        <cylinderGeometry args={[0.032, 0.08, 0.3, 8]} />
-        <meshStandardMaterial color={leather} flatShading />
-      </mesh>
-      {[-1, 1].map((side) => (
-        <mesh key={side} castShadow position={[side * 0.066, 0.207, 0.014]}>
-          <boxGeometry args={[0.022, 0.04, 0.078]} />
-          <meshStandardMaterial color={brass} />
-        </mesh>
-      ))}
-      {[0.695, 0.947].map((y) => (
-        <mesh key={y} castShadow position-y={y} scale-z={0.65}>
-          <cylinderGeometry args={y > 0.9 ? [0.04, 0.048, 0.066, 8] : [0.085, 0.085, 0.036, 8]} />
-          <meshStandardMaterial color={brass} flatShading />
-        </mesh>
-      ))}
-    </>
-  )
-}
 function Disc({
   z,
   outer,

@@ -1,7 +1,7 @@
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import { BufferAttribute, BufferGeometry, DoubleSide, Group, MeshStandardMaterial } from 'three'
-import { Sword, Shield, Scabbard } from './Arsenal.tsx'
+import { Sword, Shield } from './Arsenal.tsx'
 import { reach, target, type Equipment } from './actions.ts'
 
 const orange = '#ff5924'
@@ -55,7 +55,6 @@ function SwingTrail({ item }: { item: Equipment }) {
 
 export function Practice({ item }: { item: Equipment }) {
   const sword = useRef<Group>(null!),
-    sheath = useRef<Group>(null!),
     shield = useRef<Group>(null!),
     marker = useRef<Group>(null!),
     post = useRef<Group>(null!),
@@ -64,10 +63,6 @@ export function Practice({ item }: { item: Equipment }) {
   useFrame(({ clock }) => {
     sword.current.position.copy(item.grip)
     sword.current.quaternion.copy(item.swordRotation)
-    sheath.current.visible = item.sheath > 0
-    sheath.current.position.copy(item.backGrip)
-    sheath.current.quaternion.copy(item.backRotation)
-    sheath.current.scale.setScalar(item.sheath)
     shield.current.position.copy(item.shield)
     shield.current.quaternion.copy(item.shieldRotation)
     marker.current.visible = !item.held && item.action === 'idle'
@@ -95,9 +90,6 @@ export function Practice({ item }: { item: Equipment }) {
       </group>
       <group ref={sword}>
         <Sword />
-      </group>
-      <group ref={sheath}>
-        <Scabbard />
       </group>
       <group ref={marker}>
         <mesh>

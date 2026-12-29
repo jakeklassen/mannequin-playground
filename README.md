@@ -63,7 +63,7 @@ The live player uses the baked Quaternius clips. When you reverse direction at a
 
 On Hills, follow the arrows over the 2.2 m crest. The higher hill on the left is steeper and the right side has gentler inclines. White contour lines mark 0.5 m changes in height. Use the course button to switch to Platforms. Changing course resets the player to spawn and keeps the selected gear.
 
-Pick up the sword and shield together under the orange marker with **E** or the top face button. Press again to drop both. The mannequin carries the blade low during a jog. Sprint to lift the sword over the right shoulder, slide it down into the back sheath and stow the shield. Ease off to draw again or attack directly from a sprint. The shield has no block action. [Start equipped](https://jakeklassen.github.io/mannequin-playground/?gear=sword) to skip the pickup.
+Pick up the sword and shield together under the orange marker with **E** or the top face button. Press again to drop both. The mannequin carries the blade low during a jog. Sprint to lift the sword over the right shoulder, slide it down the back and stow the shield. Ease off to draw again or attack directly from a sprint. The shield has no block action. [Start equipped](https://jakeklassen.github.io/mannequin-playground/?gear=sword) to skip the pickup.
 
 Try a light tilt, full stick, a curved run and a trigger sprint. Jump while moving, then walk off a block. Equip the sword and tap attack one, two or three times near the dummy. Each strike has its own recovery. [Retargeting notes](docs/retargeting.md) cover the blend choices and how to rebuild the clips.
 

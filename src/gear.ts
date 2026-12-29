@@ -18,8 +18,7 @@ const { smoothstep } = MathUtils
 const identity = new Quaternion(),
   up = new Vector3(0, 1, 0)
 const toHand = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2)
-// The blade runs from the right shoulder to the opposite hip. An open
-// channel guides the upper blade. The final 27 cm slide into a closed boot.
+// The blade runs from the right shoulder to the opposite hip.
 const dock = new Vector3(-0.243, 0.063, -0.222)
 const diagonal = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), -2.52)
 const sling = diagonal.clone().multiply(new Quaternion().setFromAxisAngle(up, -0.45))
