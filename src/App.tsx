@@ -378,6 +378,9 @@ export function App() {
           <i />
           <i />
           Mannequin <span>Playground</span>
+          <code aria-label={'Build ' + import.meta.env.VITE_BUILD_ID}>
+            {import.meta.env.VITE_BUILD_ID}
+          </code>
         </h1>
         {!clip && (
           <div className="scene-controls">

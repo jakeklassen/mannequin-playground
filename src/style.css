@@ -50,6 +50,16 @@ h1 span {
   font-weight: 400;
   margin-left: 5px;
 }
+h1 code {
+  margin-left: 12px;
+  padding-left: 11px;
+  border-left: 1px solid #16243538;
+  color: #405568;
+  font:
+    600 12px/1.25 ui-monospace,
+    monospace;
+  letter-spacing: 0;
+}
 i {
   background: #ff541c;
   height: 22px;
@@ -215,6 +225,11 @@ kbd {
   padding: 4px 6px;
   border-radius: 5px;
 }
+@media (max-width: 1030px) {
+  h1 span {
+    display: none;
+  }
+}
 @media (max-width: 960px) {
   .keys {
     display: none;
@@ -226,9 +241,6 @@ kbd {
   }
   h1 {
     font-size: 17px;
-  }
-  h1 span {
-    display: none;
   }
   aside {
     right: 12px;

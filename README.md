@@ -22,7 +22,7 @@ On a high-density screen, try **1× DPR** or [open the same scene at 1×](https:
 
 Install the versions in `mise.toml` with `mise install`, then run `pnpm install --frozen-lockfile` and `pnpm dev`. Use `pnpm check`, `pnpm test`, and `pnpm build` to verify changes. Preview the production build with `pnpm preview`.
 
-Pushes to `main` run those checks and publish `dist/` to GitHub Pages. The build uses relative paths so it can run in a project subdirectory. Local recordings, source captures and machine-specific setup notes stay out of the repository.
+Pushes to `main` run those checks and publish `dist/` to GitHub Pages. The banner and browser console show the first seven characters of the deployed commit. Local builds show `local`. The build uses relative paths so it can run in a project subdirectory. Local recordings, source captures and machine-specific setup notes stay out of the repository.
 
 ## Playing on Windows
 
