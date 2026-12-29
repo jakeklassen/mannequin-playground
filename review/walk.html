@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Walk study · Mannequin Playground</title>
+    <link rel="icon" href="/favicon.svg" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        background: #eff3f6;
+        color: #142638;
+        font:
+          15px system-ui,
+          sans-serif;
+        margin: 0;
+      }
+      main {
+        width: min(1100px, 96vw, calc(204vh - 485px));
+        min-width: min(680px, 96vw);
+        margin: 0 auto;
+        padding: 22px 0;
+      }
+      header,
+      .controls,
+      .title,
+      .track,
+      .poses {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      header {
+        justify-content: space-between;
+        margin-bottom: 16px;
+      }
+      h1 {
+        font-size: 24px;
+        letter-spacing: -0.9px;
+        margin: 0;
+      }
+      a {
+        color: #40586d;
+        text-decoration: none;
+        font-size: 14px;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      img {
+        width: 28px;
+      }
+      figure {
+        margin: 0;
+        overflow: hidden;
+        border-radius: 14px;
+        background: white;
+        box-shadow: 0 8px 28px #17395110;
+      }
+      .labels {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        font-weight: 650;
+        text-align: center;
+      }
+      .labels div {
+        padding: 11px 2px;
+      }
+      small {
+        display: block;
+        font-weight: 450;
+        font-size: 13px;
+        color: #536979;
+        margin-top: 2px;
+      }
+      .labels div:last-child {
+        color: #b4350b;
+      }
+      .screen {
+        display: grid;
+        grid-template-columns: 1fr 2fr;
+        position: relative;
+        background: #e4edf5;
+      }
+      .film {
+        position: relative;
+        aspect-ratio: 800/1024;
+        overflow: hidden;
+      }
+      video {
+        position: absolute;
+        width: 450.75%;
+        left: -182.5%;
+        top: -94.727%;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .screen::after {
+        content: '';
+        position: absolute;
+        left: 66.666%;
+        top: 0;
+        bottom: 0;
+        border-left: 1px solid #acbdcb;
+      }
+      .guide {
+        position: absolute;
+        inset: 0 0 0 auto;
+        width: 33.333%;
+        pointer-events: none;
+      }
+      .guide:first-of-type {
+        right: 33.333%;
+      }
+      .guide::before {
+        content: '';
+        position: absolute;
+        left: var(--hip);
+        top: 33%;
+        height: 44%;
+        border-left: 1px dashed #10283d99;
+        filter: drop-shadow(1px 0 0 white);
+      }
+      .guide i {
+        position: absolute;
+        left: var(--wrist);
+        top: var(--height);
+        transform: translate(-50%, -50%);
+        background: #ff6028;
+        border-radius: 50%;
+        width: 12px;
+        height: 12px;
+        border: 2px solid white;
+        box-shadow: 0 1px 3px #17293dcc;
+      }
+      .guide span {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 10.9%;
+        display: grid;
+        place-items: center;
+        font-size: clamp(10px, 1.4vw, 14px);
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .screen.hide-guides .guide {
+        display: none;
+      }
+      .track {
+        background: #182a3c;
+        color: white;
+        padding: 10px 16px;
+        flex-wrap: nowrap;
+      }
+      output {
+        font-variant-numeric: tabular-nums;
+        font-size: 14px;
+        white-space: nowrap;
+      }
+      input {
+        accent-color: #ff6327;
+        flex: 1;
+        min-width: 50px;
+        cursor: pointer;
+      }
+      button {
+        border: 1px solid #d1dbe3;
+        background: white;
+        color: #1a3148;
+        border-radius: 8px;
+        padding: 7px 12px;
+        font: 600 14px system-ui;
+        cursor: pointer;
+      }
+      button:hover {
+        border-color: #e04a1c;
+      }
+      button[aria-pressed='true'] {
+        color: white;
+        background: #243c53;
+        border-color: #243c53;
+      }
+      #play {
+        background: #ff6327;
+        color: #140c08;
+        border: 0;
+        min-width: 73px;
+      }
+      .controls,
+      .poses {
+        margin-top: 14px;
+        gap: 6px;
+      }
+      .controls span {
+        flex: 1;
+      }
+      .poses {
+        font-size: 14px;
+      }
+      .poses button {
+        font-weight: 500;
+      }
+      p {
+        color: #435e73;
+        line-height: 1.5;
+        margin: 12px 0 0;
+        font-size: 14px;
+      }
+      @media (max-height: 700px) and (min-width: 701px) {
+        main {
+          padding: 10px 0;
+        }
+        header {
+          margin-bottom: 8px;
+        }
+        .controls,
+        .poses {
+          margin-top: 8px;
+        }
+        p {
+          margin-top: 7px;
+          font-size: 13px;
+        }
+      }
+      #message {
+        color: #982605;
+      }
+      @media (max-width: 700px) {
+        main {
+          padding-top: 10px;
+        }
+        h1 {
+          font-size: 19px;
+        }
+        .labels {
+          font-size: 12px;
+        }
+        small {
+          font-size: 11px;
+        }
+        .track {
+          padding: 8px;
+          gap: 6px;
+        }
+        button,
+        output {
+          font-size: 12px;
+        }
+        button {
+          padding: 7px;
+        }
+        .controls span {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="title">
+          <img src="/favicon.svg" alt="" />
+          <h1>Walk study</h1>
+        </div>
+        <a href="/">← Playground</a>
+      </header>
+      <figure>
+        <div class="labels">
+          <div>Reference<small>Field recording</small></div>
+          <div>Field<small>Previous walk</small></div>
+          <div>Trail<small>Playground default</small></div>
+        </div>
+        <div class="screen">
+          <div class="film">
+            <video
+              muted
+              playsinline
+              preload="auto"
+              aria-label="Walk reference, cropped to the character"
+            ></video>
+          </div>
+          <canvas aria-label="Field and Trail mannequin walks" width="1440" height="922"></canvas>
+          <aside class="guide"><i></i><span></span></aside>
+          <aside class="guide"><i></i><span></span></aside>
+        </div>
+        <div class="track">
+          <button type="button" id="play" title="Space">Play</button>
+          <input
+            type="range"
+            id="time"
+            aria-label="Reference time"
+            step="0.001"
+            min="3.56"
+            max="6.22"
+            value="3.79"
+          />
+          <output id="clock">3.79 s</output>
+        </div>
+      </figure>
+      <div class="controls">
+        <button id="match" aria-pressed="true">Match footfalls</button>
+        <button id="real" aria-pressed="false">Playground timing</button>
+        <button id="guides" aria-pressed="true">Wrist guides</button>
+        <span></span>
+        <button data-rate="0.25" aria-pressed="false">¼×</button>
+        <button data-rate="0.5" aria-pressed="false">½×</button>
+        <button data-rate="1" aria-pressed="true">1×</button>
+      </div>
+      <div class="poses">
+        <button data-time="3.56">Heel contact</button>
+        <button data-time="3.71">Wrist position</button>
+        <button data-time="3.79">Passing foot</button>
+        <button data-time="4.01">Opposite heel</button>
+        <button data-time="4.14">Backswing</button>
+      </div>
+      <p id="note"></p>
+      <p>
+        Dots show the near wrist. Distances are relative to the dashed hip line on each mannequin.
+        Space plays or pauses. Arrow keys scrub in 1/60 s increments.
+      </p>
+      <p id="message" role="alert"></p>
+    </main>
+    <script type="module" src="./walk.ts"></script>
+  </body>
+</html>

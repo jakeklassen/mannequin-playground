@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.vite/
+motion/
+.venv-kimodo/
+# Local capture tools, reference material and machine-specific notes
+scripts/cemu/
+reference/
+review/*.mp4
+WINDOWS-HANDOFF.md
+.env
+.env.*
+*.local
+*.log
+.DS_Store

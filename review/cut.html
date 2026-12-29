@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>180° cut · Mannequin Playground</title>
+    <link rel="icon" href="/favicon.svg" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        font:
+          15px/1.35 'Segoe UI',
+          Arial,
+          sans-serif;
+        color: #101e2b;
+        background: #edf1f2;
+      }
+      body {
+        margin: 0;
+        height: 100dvh;
+        display: flex;
+        flex-direction: column;
+      }
+      header,
+      footer {
+        padding: 18px clamp(15px, 3vw, 48px);
+        background: #fcfdfd;
+      }
+      header,
+      .tools,
+      .speed,
+      .transport,
+      .title,
+      .controls,
+      .clock {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      header,
+      .controls {
+        justify-content: space-between;
+      }
+      header {
+        border-bottom: 1px solid #cbd3d6;
+      }
+      .marks {
+        height: 25px;
+        width: 6px;
+        transform: skew(-15deg);
+        background: #fc571b;
+        box-shadow:
+          9px 0 #fc571b,
+          18px 0 #fc571b;
+        margin-right: 16px;
+      }
+      h1 {
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: -0.8px;
+        margin: 0;
+      }
+      a {
+        color: #31485d;
+        text-decoration: none;
+        font-weight: 600;
+        font-size: 14px;
+      }
+      small {
+        color: #53677a;
+        font-size: 13px;
+      }
+      button {
+        cursor: pointer;
+        border: 1px solid #d5dbdf;
+        background: white;
+        color: #142536;
+        padding: 9px 13px;
+        font-weight: 600;
+        border-radius: 8px;
+        font-size: 14px;
+      }
+      button:hover {
+        border-color: #6a7f91;
+      }
+      button[aria-pressed='true'],
+      #play {
+        color: white;
+        background: #182b3b;
+        border-color: #182b3b;
+      }
+      button:focus-visible,
+      a:focus-visible {
+        outline: 3px solid #fb581a;
+      }
+      #play {
+        min-width: 86px;
+      }
+      main {
+        flex: 1;
+        min-height: 0;
+        position: relative;
+        overflow: hidden;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .panels {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        pointer-events: none;
+      }
+      .panels div {
+        padding: clamp(14px, 2.6vw, 40px);
+        font-size: clamp(15px, 1.35vw, 21px);
+        font-weight: 650;
+        letter-spacing: -0.5px;
+      }
+      .panels div + div {
+        border-left: 1px solid #adbcc5;
+      }
+      b {
+        display: inline-block;
+        background: #1f3243;
+        color: white;
+        text-align: center;
+        font: 700 14px/26px Arial;
+        width: 26px;
+        border-radius: 5px;
+        margin-right: 8px;
+        vertical-align: 1px;
+      }
+      .panels div + div b {
+        background: #d44710;
+      }
+      footer {
+        border-top: 1px solid #cbd3d6;
+        display: grid;
+        gap: 12px;
+      }
+      .tools,
+      .speed,
+      .transport {
+        gap: 6px;
+      }
+      .clock {
+        font:
+          600 14px/1.3 Consolas,
+          monospace;
+        font-variant-numeric: tabular-nums;
+      }
+      .clock span {
+        color: #475e70;
+      }
+      .timeline {
+        position: relative;
+        padding-top: 18px;
+      }
+      .timeline span {
+        position: absolute;
+        left: 42.5%;
+        top: 0;
+        transform: translateX(-50%);
+        color: #b53c11;
+        font-size: 12px;
+        font-weight: 700;
+      }
+      .timeline::before {
+        content: '';
+        position: absolute;
+        left: 42.5%;
+        bottom: 1px;
+        height: 20px;
+        border-left: 2px solid #d44710;
+        pointer-events: none;
+      }
+      input {
+        margin: 0;
+        accent-color: #1e3548;
+        width: 100%;
+        cursor: ew-resize;
+        display: block;
+        height: 22px;
+      }
+      #message {
+        position: absolute;
+        inset: 45% 0 auto;
+        text-align: center;
+      }
+      @media (max-width: 900px) {
+        .title small,
+        footer small {
+          display: none;
+        }
+      }
+      @media (max-width: 720px), (orientation: portrait) {
+        header,
+        footer {
+          padding: 10px 14px;
+        }
+        header {
+          gap: 6px;
+        }
+        h1 {
+          font-size: 17px;
+        }
+        .tools button,
+        .speed button,
+        .transport button {
+          font-size: 12px;
+          padding: 7px 9px;
+        }
+        .panels {
+          grid-template-columns: 1fr;
+          grid-template-rows: 1fr 1fr;
+        }
+        .panels div + div {
+          border-left: none;
+          border-top: 1px solid #adbcc5;
+        }
+        .clock span,
+        .marks,
+        header a {
+          display: none;
+        }
+        .controls {
+          gap: 4px;
+        }
+        .transport,
+        .speed {
+          gap: 4px;
+        }
+        #play {
+          min-width: 52px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="title">
+        <span class="marks"></span>
+        <div>
+          <h1>180° cut</h1>
+          <small>Same input, speed and travel on both sides</small>
+        </div>
+      </div>
+      <div class="tools" aria-label="Camera" role="group">
+        <button data-angle="side" aria-pressed="true">Side</button>
+        <button data-angle="angle" aria-pressed="false">Three-quarter</button>
+        <button data-angle="above" aria-pressed="false">Above</button>
+      </div>
+      <a href="/?animation=quaternius&amp;preset=quick">Playground ↗</a>
+    </header>
+    <main>
+      <canvas aria-label="Synchronized mannequin comparison"></canvas>
+      <div class="panels">
+        <div><b>A</b> Current gameplay</div>
+        <div><b>B</b> Authored turn</div>
+      </div>
+      <div id="message">Loading motion…</div>
+    </main>
+    <footer>
+      <div class="timeline">
+        <span>Stick reversal</span>
+        <input
+          type="range"
+          aria-label="Playback position"
+          min="-68"
+          max="92"
+          step="1"
+          value="-68"
+        />
+      </div>
+      <div class="controls">
+        <div class="transport">
+          <button id="play" title="Space">Pause</button>
+          <button id="prev" title="Previous tick (left arrow)" aria-label="Previous tick">◀</button>
+          <button id="next" title="Next tick (right arrow)" aria-label="Next tick">▶</button>
+        </div>
+        <output class="clock"></output>
+        <small>Space pauses · ← → step at 120 Hz</small>
+        <div class="speed" role="group" aria-label="Speed">
+          <button data-rate="0.25" aria-pressed="false">¼×</button>
+          <button data-rate="0.5" aria-pressed="false">½×</button>
+          <button data-rate="1" aria-pressed="true">1×</button>
+        </div>
+      </div>
+    </footer>
+    <script type="module" src="./cut-view.mjs"></script>
+  </body>
+</html>
